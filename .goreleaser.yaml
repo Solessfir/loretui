@@ -47,6 +47,7 @@ winget:
     package_identifier: Solessfir.lazylore
     publisher: Solessfir
     short_description: A terminal UI for Lore.
+    privacy_url: https://github.com/Solessfir/lazylore/blob/main/PRIVACY.md
     license: MIT
     homepage: https://github.com/Solessfir/lazylore
     license_url: "https://github.com/Solessfir/lazylore/blob/{{ .Tag }}/LICENSE"
