@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/solessfir/lazylore/internal/lore"
+	"github.com/solessfir/loretui/internal/lore"
 )
 
 func TestExecRunner_Run_CapturesStdoutAndExitCode(t *testing.T) {
@@ -90,7 +90,7 @@ func TestExecRunner_RelativeBinaryUsesLaunchDirectory(t *testing.T) {
 }
 
 func TestExecRunner_RunStreamAcceptsLargeLines(t *testing.T) {
-	t.Setenv("LAZYLORE_RUNNER_HELPER_MODE", "large-line")
+	t.Setenv("LORETUI_RUNNER_HELPER_MODE", "large-line")
 	executable, err := os.Executable()
 	if err != nil {
 		t.Fatalf("resolving test executable: %v", err)
@@ -117,8 +117,8 @@ func TestExecRunner_RunStreamAcceptsLargeLines(t *testing.T) {
 
 func TestExecRunner_ShutdownCancelsActiveCommand(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "started")
-	t.Setenv("LAZYLORE_RUNNER_HELPER_MODE", "wait")
-	t.Setenv("LAZYLORE_RUNNER_HELPER_MARKER", marker)
+	t.Setenv("LORETUI_RUNNER_HELPER_MODE", "wait")
+	t.Setenv("LORETUI_RUNNER_HELPER_MARKER", marker)
 	executable, err := os.Executable()
 	if err != nil {
 		t.Fatalf("resolving test executable: %v", err)
@@ -158,11 +158,11 @@ func TestExecRunner_ShutdownCancelsActiveCommand(t *testing.T) {
 }
 
 func TestExecRunnerHelper(t *testing.T) {
-	switch os.Getenv("LAZYLORE_RUNNER_HELPER_MODE") {
+	switch os.Getenv("LORETUI_RUNNER_HELPER_MODE") {
 	case "large-line":
 		fmt.Println(strings.Repeat("x", 2*1024*1024))
 	case "wait":
-		if err := os.WriteFile(os.Getenv("LAZYLORE_RUNNER_HELPER_MARKER"), []byte("started"), 0o600); err != nil {
+		if err := os.WriteFile(os.Getenv("LORETUI_RUNNER_HELPER_MARKER"), []byte("started"), 0o600); err != nil {
 			t.Fatalf("writing marker: %v", err)
 		}
 		time.Sleep(30 * time.Second)

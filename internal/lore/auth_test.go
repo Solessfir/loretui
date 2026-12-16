@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/solessfir/lazylore/internal/lore"
+	"github.com/solessfir/loretui/internal/lore"
 )
 
 func TestCurrentUserID_ParsesAuthUserInfoEvent(t *testing.T) {

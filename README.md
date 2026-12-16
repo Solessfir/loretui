@@ -1,4 +1,4 @@
-# lazylore
+# loretui
 
 A terminal UI for [Lore](https://github.com/EpicGames/lore), Epic Games' open source version control system, inspired by [lazygit](https://github.com/jesseduffield/lazygit).
 
@@ -15,13 +15,13 @@ A terminal UI for [Lore](https://github.com/EpicGames/lore), Epic Games' open so
 On Windows, once the package is available in WinGet:
 
 ```powershell
-winget install --exact --id Solessfir.lazylore
+winget install --exact --id Solessfir.loretui
 ```
 
 On Linux, install the latest release with:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Solessfir/lazylore/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Solessfir/loretui/main/install.sh | sh
 ```
 
 To choose another directory, run the downloaded script as `sh install.sh /your/bin`.
@@ -29,22 +29,22 @@ To choose another directory, run the downloaded script as `sh install.sh /your/b
 Or install with Go:
 
 ```bash
-go install github.com/solessfir/lazylore/cmd/lazylore@latest
+go install github.com/solessfir/loretui/cmd/loretui@latest
 ```
 
 Go places the executable in `GOBIN`, or `GOPATH/bin` when `GOBIN` is unset.
 Add that directory to your `PATH`.
 
 Download the archive for your OS and architecture from the
-[Releases page](https://github.com/Solessfir/lazylore/releases), extract
-`lazylore` (`lazylore.exe` on Windows), and place it on your `PATH`.
+[Releases page](https://github.com/Solessfir/loretui/releases), extract
+`loretui` (`loretui.exe` on Windows), and place it on your `PATH`.
 
 Or build from source:
 
 ```bash
-git clone https://github.com/Solessfir/lazylore.git
-cd lazylore
-go build -o bin/lazylore ./cmd/lazylore
+git clone https://github.com/Solessfir/loretui.git
+cd loretui
+go build -o bin/loretui ./cmd/loretui
 ```
 
 Run the executable from a Lore working repository, using its full path if
@@ -53,7 +53,7 @@ URL and clones into the current directory.
 
 ## Configuration
 
-Optional. `lazylore` auto-detects the `lore` binary: first on `PATH`, then
+Optional. `loretui` auto-detects the `lore` binary: first on `PATH`, then
 the platform's default install location (`C:\Program Files\lore\lore.exe`
 on Windows; `/usr/local/bin/lore`, then `/opt/lore/bin/lore`, on Linux and
 macOS). Most installs need no configuration at all.
@@ -62,20 +62,20 @@ If `lore` lives somewhere else, set `lorePath` in `config.yaml`:
 
 | Platform | Path |
 |---|---|
-| Linux | `~/.config/lazylore/config.yaml` |
-| macOS | `~/Library/Application Support/lazylore/config.yaml` |
-| Windows | `%AppData%\lazylore\config.yaml` |
+| Linux | `~/.config/loretui/config.yaml` |
+| macOS | `~/Library/Application Support/loretui/config.yaml` |
+| Windows | `%AppData%\loretui\config.yaml` |
 
 ```yaml
 lorePath: C:\custom\path\to\lore.exe
 ```
 
-Relative binary paths resolve from the directory where `lazylore` is launched.
-On Linux, `$XDG_CONFIG_HOME/lazylore` overrides the default config directory.
+Relative binary paths resolve from the directory where `loretui` is launched.
+On Linux, `$XDG_CONFIG_HOME/loretui` overrides the default config directory.
 Existing `config.yml` files remain supported when `config.yaml` is absent.
 
 Lore handles repository and server configuration. For servers requiring
-authentication, sign in with the Lore CLI before launching; `lazylore` uses
+authentication, sign in with the Lore CLI before launching; `loretui` uses
 the existing Lore credentials and environment.
 
 File editing uses `$VISUAL`, then `$EDITOR`. With neither set, Windows uses

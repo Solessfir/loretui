@@ -5,9 +5,9 @@ before:
     - go mod tidy
 
 builds:
-  - id: lazylore
-    main: ./cmd/lazylore
-    binary: lazylore
+  - id: loretui
+    main: ./cmd/loretui
+    binary: loretui
     env:
       - CGO_ENABLED=0
     flags:
@@ -23,9 +23,9 @@ builds:
       - arm64
 
 archives:
-  - id: lazylore
+  - id: loretui
     ids:
-      - lazylore
+      - loretui
     formats: ["tar.gz"]
     format_overrides:
       - goos: windows
@@ -40,18 +40,18 @@ release:
   prerelease: auto
   github:
     owner: Solessfir
-    name: lazylore
+    name: loretui
 
 winget:
-  - name: lazylore
-    package_identifier: Solessfir.lazylore
+  - name: loretui
+    package_identifier: Solessfir.loretui
     publisher: Solessfir
     short_description: A terminal UI for Lore.
-    privacy_url: https://github.com/Solessfir/lazylore/blob/main/PRIVACY.md
+    privacy_url: https://github.com/Solessfir/loretui/blob/main/PRIVACY.md
     license: MIT
-    homepage: https://github.com/Solessfir/lazylore
-    license_url: "https://github.com/Solessfir/lazylore/blob/{{ .Tag }}/LICENSE"
-    publisher_support_url: https://github.com/Solessfir/lazylore/issues
+    homepage: https://github.com/Solessfir/loretui
+    license_url: "https://github.com/Solessfir/loretui/blob/{{ .Tag }}/LICENSE"
+    publisher_support_url: https://github.com/Solessfir/loretui/issues
     dependencies:
       - package_identifier: EpicGames.Lore
     skip_upload: auto
@@ -59,7 +59,7 @@ winget:
     repository:
       owner: Solessfir
       name: winget-pkgs
-      branch: "lazylore-{{ .Version }}"
+      branch: "loretui-{{ .Version }}"
       token: "{{ .Env.WINGET_TOKEN }}"
       pull_request:
         enabled: true

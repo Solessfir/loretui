@@ -11,14 +11,14 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/solessfir/lazylore/internal/config"
-	"github.com/solessfir/lazylore/internal/lore"
-	"github.com/solessfir/lazylore/internal/ui"
+	"github.com/solessfir/loretui/internal/config"
+	"github.com/solessfir/loretui/internal/lore"
+	"github.com/solessfir/loretui/internal/ui"
 )
 
 func main() {
 	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, "lazylore: "+err.Error())
+		fmt.Fprintln(os.Stderr, "loretui: "+err.Error())
 		os.Exit(1)
 	}
 }
@@ -28,7 +28,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("resolving config dir: %w", err)
 	}
-	cfg, err := config.Load(filepath.Join(configDir, "lazylore"))
+	cfg, err := config.Load(filepath.Join(configDir, "loretui"))
 	if err != nil {
 		return err
 	}
@@ -71,7 +71,7 @@ func run() error {
 // repository, create one?" prompt, except lore repos are server-registered
 // (see lore repository create), so cloning an existing one is the closer
 // equivalent to a bare local init. Leaving the prompt empty (or EOF on stdin)
-// reports false so lazylore exits cleanly; a clone that fails (bad URL, no
+// reports false so loretui exits cleanly; a clone that fails (bad URL, no
 // auth, ...) returns an error. Neither case starts the TUI.
 func promptCloneHere(binPath, dir string) (bool, error) {
 	fmt.Fprint(os.Stderr, "Not a lore repository. Please provide repository URL or Enter to exit: ")

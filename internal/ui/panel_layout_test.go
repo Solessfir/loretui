@@ -9,7 +9,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/solessfir/lazylore/internal/lore"
+	"github.com/solessfir/loretui/internal/lore"
 )
 
 func TestCommandLogHeightAdaptsAndFocusFillsRightColumn(t *testing.T) {

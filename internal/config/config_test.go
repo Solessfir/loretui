@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/solessfir/lazylore/internal/config"
+	"github.com/solessfir/loretui/internal/config"
 )
 
 func TestLoad_MissingFileReturnsZeroValue(t *testing.T) {

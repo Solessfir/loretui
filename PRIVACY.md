@@ -1,6 +1,6 @@
 # Privacy Policy
 
-lazylore is a local terminal UI for Lore. It has no telemetry, analytics, crash reporting, or servers of its own, and its author receives no data from it.
+loretui is a local terminal UI for Lore. It has no telemetry, analytics, crash reporting, or servers of its own, and its author receives no data from it.
 
 ## What it accesses
 
@@ -12,8 +12,8 @@ Clone, sync, pull, and push operations that you start are carried out by Lore an
 
 ## What it stores
 
-lazylore stores no credentials and no repository data of its own. Authentication and storage are handled by Lore.
+loretui stores no credentials and no repository data of its own. Authentication and storage are handled by Lore.
 
 ## Contact
 
-Open an issue at https://github.com/Solessfir/lazylore/issues.
+Open an issue at https://github.com/Solessfir/loretui/issues.

@@ -236,7 +236,7 @@ func navigationHelpRows() []helpRow {
 
 // buildHelpRows combines the focused panel's own bindings ("Local") with
 // everything else ("Global") into one flat row list for the keybindings
-// overlay - lazylore's answer to lazygit falling back on "?" for a full
+// overlay - loretui's answer to lazygit falling back on "?" for a full
 // list when a binding isn't in the bottom bar.
 func (m Model) buildHelpRows() []helpRow {
 	var rows []helpRow

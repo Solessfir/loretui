@@ -1,4 +1,4 @@
-module github.com/solessfir/lazylore
+module github.com/solessfir/loretui
 
 go 1.24.2
 

@@ -16,9 +16,9 @@ import (
 )
 
 func TestInstall(t *testing.T) {
-	const app = "lazylore"
-	const amd64Asset = "lazylore_1.2.3_linux_amd64.tar.gz"
-	const arm64Asset = "lazylore_1.2.3_linux_arm64.tar.gz"
+	const app = "loretui"
+	const amd64Asset = "loretui_1.2.3_linux_amd64.tar.gz"
+	const arm64Asset = "loretui_1.2.3_linux_arm64.tar.gz"
 	for _, tool := range []string{"tar", "sha256sum", "awk", "mktemp", "install", "mv"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s is unavailable", tool)

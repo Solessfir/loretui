@@ -9,7 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 
-	"github.com/solessfir/lazylore/internal/lore"
+	"github.com/solessfir/loretui/internal/lore"
 )
 
 func TestDiscardMenuFooterKeepsBusyIndicatorAndMenuShortcuts(t *testing.T) {
@@ -222,7 +222,7 @@ func TestBracketedKey_WrapsNamedKeysNotLiterals(t *testing.T) {
 func TestKeybindBarFor_StatusHasNoPanelSpecificBindingsYet(t *testing.T) {
 	// lazygit's real Status panel has its own actions (edit config, check
 	// for update, switch to a recent repo, cycle branch logs) - none exist
-	// in lazylore yet, so only the universal Keybindings/? entry shows.
+	// in loretui yet, so only the universal Keybindings/? entry shows.
 	got := keybindBarFor(focusStatus)
 	want := "Keybindings: ?"
 	if got != want {

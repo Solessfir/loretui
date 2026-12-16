@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/solessfir/lazylore/internal/lore"
+	"github.com/solessfir/loretui/internal/lore"
 )
 
 func TestNativeWorkflow(t *testing.T) {

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/solessfir/lazylore/internal/lore"
+	"github.com/solessfir/loretui/internal/lore"
 )
 
 func TestLockStatus_ParsesLockedPaths(t *testing.T) {

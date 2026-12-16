@@ -3,7 +3,7 @@ package lore_test
 import (
 	"testing"
 
-	"github.com/solessfir/lazylore/internal/lore"
+	"github.com/solessfir/loretui/internal/lore"
 )
 
 // Captured verbatim from `lore.exe --json branch list` on a fresh repo

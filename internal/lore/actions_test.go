@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/solessfir/lazylore/internal/lore"
+	"github.com/solessfir/loretui/internal/lore"
 )
 
 // jsonCompleteSuccess/jsonCompleteFailure are the minimal real shape of a
@@ -419,7 +419,7 @@ func TestRevertRevision_BuildsArgsWithMessageFlag(t *testing.T) {
 }
 
 func TestRevertRevision_SurfacesConflictAsError(t *testing.T) {
-	// lazylore has no UI for lore's resolve/abort revert sub-flow, so a
+	// loretui has no UI for lore's resolve/abort revert sub-flow, so a
 	// conflicting revert must surface as a plain error, not be silently
 	// left in an unresolved state.
 	fake := &lore.FakeRunner{Results: map[string]lore.Result{

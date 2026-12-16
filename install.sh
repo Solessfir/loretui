@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-app=lazylore
+app=loretui
 repo=https://github.com/Solessfir/$app
 
 fail() {

@@ -307,7 +307,7 @@ func SyncTo(r Runner, revision string) (Result, error) {
 // the closest equivalent to git's drop for anything but the tip commit.
 // Auto-commits when the revert is clean (lore's own default); a conflicting
 // revert surfaces as a runChecked error here rather than dropping into
-// lore's resolve/abort sub-flow, which lazylore has no UI for.
+// lore's resolve/abort sub-flow, which loretui has no UI for.
 // message (when non-empty) becomes the auto-commit's message via lore's own
 // `--message` flag (lore-client/src/cli/commands/revision.rs's
 // RevisionRevertArgs.message) - without it lore commits with no message at
@@ -339,7 +339,7 @@ func CreateBranch(r Runner, name string) (Result, error) {
 }
 
 // MergeBranch merges name into the current branch, auto-committing when
-// clean. lore has no resolve/abort UI in lazylore for a conflicting merge -
+// clean. lore has no resolve/abort UI in loretui for a conflicting merge -
 // same limitation as RevertRevision - so a conflict just surfaces as a
 // runChecked error here.
 func MergeBranch(r Runner, name string) (Result, error) {

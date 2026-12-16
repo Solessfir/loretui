@@ -9,7 +9,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Config is lazylore's on-disk configuration. Every field is optional.
+// Config is loretui's on-disk configuration. Every field is optional.
 type Config struct {
 	LorePath string `yaml:"lorePath"`
 }

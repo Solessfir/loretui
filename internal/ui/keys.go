@@ -302,7 +302,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "M":
 		// Merge selected branch into the current one, matching lazygit's
 		// Branches-panel "M". lore auto-commits a clean merge; a conflicting
-		// one surfaces as an error (see lore.MergeBranch) - lazylore has no
+		// one surfaces as an error (see lore.MergeBranch) - loretui has no
 		// resolve/abort UI to fall into.
 		if m.focus == focusBranches {
 			if item, ok := m.branches.SelectedItem().(branchItem); ok && !item.branch.Current {

@@ -15,7 +15,7 @@ import (
 	"github.com/charmbracelet/x/cellbuf"
 	"github.com/muesli/termenv"
 
-	"github.com/solessfir/lazylore/internal/lore"
+	"github.com/solessfir/loretui/internal/lore"
 )
 
 func TestCursorRowsPreserveAttributesAcrossColoredSegments(t *testing.T) {

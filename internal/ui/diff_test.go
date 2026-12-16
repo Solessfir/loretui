@@ -45,7 +45,7 @@ func indexOf(haystack, needle string) int {
 
 func TestDiffModel_LeftRightKeysDoNotHorizontallyScroll(t *testing.T) {
 	// The diff pane never wraps or scrolls horizontally (lazygit clips
-	// instead) - left/right must be inert here so lazylore's own h/l
+	// instead) - left/right must be inert here so loretui's own h/l
 	// panel-switch shortcuts (and stray arrow presses) can never leave a
 	// nonzero scroll offset that silently clips the next file's diff.
 	m := newDiffModel(80, 24)

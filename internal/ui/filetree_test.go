@@ -3,7 +3,7 @@ package ui
 import (
 	"testing"
 
-	"github.com/solessfir/lazylore/internal/lore"
+	"github.com/solessfir/loretui/internal/lore"
 )
 
 func TestBuildFileTree_EmptyStatusHasNoRows(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/solessfir/lazylore/internal/lore"
+	"github.com/solessfir/loretui/internal/lore"
 )
 
 func notFoundLookPath(string) (string, error) {

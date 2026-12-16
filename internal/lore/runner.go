@@ -55,7 +55,7 @@ type execRunnerState struct {
 
 // NewExecRunner creates a runner whose subprocesses are owned by the
 // application lifecycle. Shutdown cancels every active command and waits for
-// its process-reaping path to finish before lazylore exits.
+// its process-reaping path to finish before loretui exits.
 func NewExecRunner(binaryPath, repoPath string) *ExecRunner {
 	ctx, cancel := context.WithCancel(context.Background())
 	state := &execRunnerState{}

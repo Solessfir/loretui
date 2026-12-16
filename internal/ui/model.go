@@ -9,10 +9,10 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/solessfir/lazylore/internal/lore"
+	"github.com/solessfir/loretui/internal/lore"
 )
 
-// Model is lazylore's root Bubble Tea model.
+// Model is loretui's root Bubble Tea model.
 type Model struct {
 	runner   lore.Runner
 	repoName string

@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/solessfir/lazylore/internal/lore"
+	"github.com/solessfir/loretui/internal/lore"
 )
 
 // Captured verbatim from `lore.exe --json status` against a real repo with
@@ -61,7 +61,7 @@ func TestParseStatus_RealSusRepoAheadFixture(t *testing.T) {
 	// real Sus repo (local at revision 2, remote still at revision 1 - lore
 	// push's own message on this exact repo confirmed "Local branch is 1
 	// revision(s) ahead of remote"), used to verify the ahead-count bug
-	// report was actually a real 1-revision gap, not a lazylore miscalc.
+	// report was actually a real 1-revision gap, not a loretui miscalc.
 	const out = `{"tagName":"repositoryStatusRevision","data":{"repository":"019f492871097de0b06e0e77e1119e0d","branch":"e726318bbc3fd75ac8733a7e030cc35b","branchName":"main","revision":"f1044a02cbb3684b4db203c82e8d3aaf3294f67a4b9a29a7d8f684eade1c485f","revisionNumber":2,"revisionStaged":"c22a72bd954a1baaf8e7b7b232b38ca612033b9395f40d28fede6249b688a0f5","revisionMerged":"0000000000000000000000000000000000000000000000000000000000000000","revisionMergedParentBranch":"0000000000000000000000000000000000000000000000000000000000000000","revisionLocal":"f1044a02cbb3684b4db203c82e8d3aaf3294f67a4b9a29a7d8f684eade1c485f","revisionLocalNumber":2,"revisionRemote":"f913ade57f2b133acaf74cfefa7282332238e12ff17ccb7213c1182d28214ce5","revisionRemoteNumber":1,"isLocalAhead":1,"isRemoteAhead":0,"remoteAvailable":1,"remoteAuthorized":1,"remoteBranchExist":1}}
 ` + jsonCompleteSuccess
 	s, err := lore.ParseStatus(out)
