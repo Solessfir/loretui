@@ -3,8 +3,8 @@ package ui
 import (
 	"testing"
 
-	"github.com/charmbracelet/bubbles/list"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/list"
+	"charm.land/lipgloss/v2"
 )
 
 func TestNewListDelegate_FocusedGetsBackgroundFill(t *testing.T) {
@@ -62,10 +62,14 @@ func TestListStylesUseTerminalForeground(t *testing.T) {
 		}
 	}
 	l := newPanelList(newListDelegate(true, 42))
-	for _, style := range []lipgloss.Style{l.Styles.FilterPrompt, l.Styles.FilterCursor, l.Styles.NoItems, l.FilterInput.PromptStyle, l.FilterInput.Cursor.Style} {
+	input := l.FilterInput.Styles()
+	for _, style := range []lipgloss.Style{l.Styles.Filter.Focused.Prompt, l.Styles.Filter.Blurred.Prompt, l.Styles.NoItems, input.Focused.Prompt, input.Blurred.Prompt} {
 		if style.GetForeground() != (lipgloss.NoColor{}) {
 			t.Fatalf("list filter/empty text foreground = %v, want terminal default", style.GetForeground())
 		}
+	}
+	if l.Styles.Filter.Cursor.Color != nil || input.Cursor.Color != nil {
+		t.Fatal("list filter cursor should use the terminal default color")
 	}
 }
 

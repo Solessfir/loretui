@@ -2,14 +2,15 @@ package ui
 
 import (
 	"fmt"
+	"image/color"
 	"io"
 	"strings"
 	"time"
 	"unicode"
 
-	"github.com/charmbracelet/bubbles/list"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/list"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/solessfir/loretui/internal/lore"
@@ -102,7 +103,7 @@ func renderListWindow(m list.Model, delegate list.ItemDelegate, height, scrollOv
 	return b.String()
 }
 
-func fileStatusColor(staged bool) lipgloss.Color {
+func fileStatusColor(staged bool) color.Color {
 	if staged {
 		return fileStagedColor
 	}
@@ -199,17 +200,15 @@ func (d fileDelegate) Render(w io.Writer, m list.Model, index int, listItem list
 			if fi.collapsed {
 				arrow = "▶"
 			}
-			display := indent + arrow + " " + label
-			if fi.allStaged {
-				display = fileNameStyle(true).Render(display)
-			}
+			style := fileNameStyle(fi.allStaged)
+			display := style.Render(indent+arrow+" ") + iconSegment(iconForDir(!fi.collapsed), lipgloss.NewStyle()) + style.Render(label)
 			fmt.Fprint(w, clip.Render(ansi.Truncate(display, m.Width(), "…")))
 			return
 		}
 		// File, not selected: apply per-part colors (status red/green, name color for staged)
 		statusStyle := lipgloss.NewStyle().Foreground(fileStatusColor(fi.staged))
 		nameStyle := fileNameStyle(fi.staged)
-		line := indent + statusStyle.Render(string(fi.change.Status)) + " " + nameStyle.Render(label)
+		line := indent + statusStyle.Render(string(fi.change.Status)) + " " + iconSegment(iconForFile(fi.path), lipgloss.NewStyle()) + nameStyle.Render(label)
 		if fi.locked {
 			line += " " + lockBadgeStyle(fi.lockedByMe).Render(lockBadge)
 		}
@@ -234,7 +233,8 @@ func (d fileDelegate) Render(w io.Writer, m list.Model, index int, listItem list
 		if fi.allStaged {
 			style = style.Foreground(fileStagedColor)
 		}
-		display := indent + arrow + " " + label
+		dirSegment := style.UnsetWidth()
+		display := dirSegment.Render(indent+arrow+" ") + iconSegment(iconForDir(!fi.collapsed), segmentStyle) + dirSegment.Render(label)
 		fmt.Fprint(w, renderStyledRow(style, ansi.Truncate(display, rowWidth, "…")))
 		return
 	}
@@ -252,6 +252,7 @@ func (d fileDelegate) Render(w io.Writer, m list.Model, index int, listItem list
 	colored := selSpace.Render(indent) +
 		statStyle.Render(string(fi.change.Status)) +
 		selSpace.Render(" ") +
+		iconSegment(iconForFile(fi.path), segmentStyle) +
 		nameStyle.Render(label)
 	if fi.locked {
 		colored += selSpace.Render(" ") + segmentStyle.Inherit(lockBadgeStyle(fi.lockedByMe)).Render(lockBadge)

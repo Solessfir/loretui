@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/solessfir/loretui/internal/lore"
@@ -66,7 +66,7 @@ func TestRenderPromptModal_CommitShowsInput(t *testing.T) {
 	m := NewModel(&lore.FakeRunner{}, "test-repo", "/repo")
 	updatedStatus, _ := m.Update(statusMsg{status: lore.Status{Staged: []lore.FileChange{{Status: 'A', Path: "a.txt"}}}})
 	m = updatedStatus.(Model)
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("c")})
+	updated, _ := m.Update(keyText("c"))
 	m2 := updated.(Model)
 	got := m2.renderPromptModal()
 	if !strings.Contains(got, "Commit") {
@@ -95,7 +95,7 @@ func TestConfirmationFitsTerminalWithContextualFooter(t *testing.T) {
 	if lipgloss.Width(got) > m.width || lipgloss.Height(got) > m.height {
 		t.Fatalf("confirmation rendered %dx%d for %dx%d", lipgloss.Width(got), lipgloss.Height(got), m.width, m.height)
 	}
-	if !strings.Contains(got, "Force-unlock") || !strings.Contains(m.View(), "Confirm: <enter> | Close/Cancel: <esc>") {
+	if !strings.Contains(got, "Force-unlock") || !strings.Contains(m.View().Content, "Confirm: <enter> | Close/Cancel: <esc>") {
 		t.Fatalf("confirmation lost context or footer: %q", got)
 	}
 }

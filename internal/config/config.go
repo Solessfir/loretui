@@ -11,7 +11,8 @@ import (
 
 // Config is loretui's on-disk configuration. Every field is optional.
 type Config struct {
-	LorePath string `yaml:"lorePath"`
+	LorePath      string `yaml:"lorePath"`
+	NerdFontIcons bool   `yaml:"nerdFontIcons"` // Show file and folder icons; needs a Nerd Fonts v3 font.
 }
 
 // Load reads config.yaml, falling back to config.yml for existing installations.

@@ -8,7 +8,7 @@ A terminal UI for [Lore](https://github.com/EpicGames/lore), Epic Games' open so
 
 - A Lore installation discoverable automatically or configured through
   `lorePath` in `config.yaml`, see below.
-- Go 1.24.2 or newer when installing with Go or building from source.
+- Go 1.26 or newer when installing with Go or building from source.
 
 ## Installation
 
@@ -73,6 +73,13 @@ lorePath: C:\custom\path\to\lore.exe
 Relative binary paths resolve from the directory where `loretui` is launched.
 On Linux, `$XDG_CONFIG_HOME/loretui` overrides the default config directory.
 Existing `config.yml` files remain supported when `config.yaml` is absent.
+
+To show file and folder icons in the Files panel, enable `nerdFontIcons`. This needs a
+[Nerd Fonts](https://www.nerdfonts.com/) v3 font in the terminal:
+
+```yaml
+nerdFontIcons: true
+```
 
 Lore handles repository and server configuration. For servers requiring
 authentication, sign in with the Lore CLI before launching; `loretui` uses

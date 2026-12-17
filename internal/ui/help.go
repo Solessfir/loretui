@@ -3,20 +3,22 @@ package ui
 import (
 	"strings"
 
-	"github.com/charmbracelet/bubbles/cursor"
-	"github.com/charmbracelet/bubbles/list"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/list"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 func newHelpInput() textinput.Model {
 	input := textinput.New()
 	input.Prompt = "Filter ('@' for keybindings): "
-	input.TextStyle = lipgloss.NewStyle().Foreground(borderFocused)
-	input.PromptStyle = input.TextStyle
-	input.Cursor.Style = input.TextStyle
-	input.Cursor.SetMode(cursor.CursorStatic)
+	style := lipgloss.NewStyle().Foreground(borderFocused)
+	styles := input.Styles()
+	styles.Focused.Text, styles.Focused.Prompt = style, style
+	styles.Blurred.Text, styles.Blurred.Prompt = style, style
+	styles.Cursor.Color = borderFocused
+	styles.Cursor.Blink = false
+	input.SetStyles(styles)
 	return input
 }
 
@@ -24,9 +26,9 @@ func (m *Model) resizeHelp() {
 	m.helpWidth = m.popupWidth(90)
 	m.helpHeight = min(max(1, len(m.buildHelpRows())), max(3, 3*m.height/4-borderHeight))
 	width := max(1, m.helpWidth-lipgloss.Width(m.helpInput.Prompt)-1)
-	if m.helpInput.Width != width {
+	if m.helpInput.Width() != width {
 		value, position := m.helpInput.Value(), m.helpInput.Position()
-		m.helpInput.Width = width
+		m.helpInput.SetWidth(width)
 		// Changing Width alone leaves the text input's scroll offsets stale.
 		m.helpInput.SetValue("")
 		m.helpInput.SetValue(value)
@@ -86,7 +88,7 @@ func (m *Model) filterHelp() {
 	m.resizeHelp()
 }
 
-func (m Model) handleHelpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleHelpKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
 		if m.helpInput.Focused() {
@@ -137,7 +139,7 @@ func (m Model) handleHelpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.helpInput.Focus()
 			return m, nil
 		}
-		if msg.Type != tea.KeyRunes && msg.Type != tea.KeySpace {
+		if msg.Text == "" {
 			return m, nil
 		}
 		m.helpInput.Focus()

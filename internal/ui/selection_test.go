@@ -4,8 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/charmbracelet/bubbles/cursor"
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/solessfir/loretui/internal/lore"
 )
@@ -39,13 +38,13 @@ func TestModel_PublicationsClampShrinkingSelectionAndPreserveValidIndex(t *testi
 				}
 				publish(20)
 				if filtered {
-					m.panelList(source).FilterInput.Cursor.SetMode(cursor.CursorStatic)
-					updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/")})
+					staticFilterCursor(m.panelList(source))
+					updated, _ = m.Update(keyText("/"))
 					m = updated.(Model)
-					updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("match")})
+					updated, cmd := m.Update(keyText("match"))
 					m = updated.(Model)
 					applyFilterTestCommand(&m, cmd)
-					updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+					updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 					m = updated.(Model)
 				}
 				m.panelList(source).Select(len(m.panelList(source).VisibleItems()) - 1)
@@ -81,17 +80,17 @@ func TestModel_AcceptingEmptyFilterKeepsRowActionsInactiveUntilEscape(t *testing
 		m := newFilteredTestModel(source)
 		updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 		m = updated.(Model)
-		updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("ZZZZ_no_matches")})
+		updated, cmd := m.Update(keyText("ZZZZ_no_matches"))
 		m = updated.(Model)
 		applyFilterTestCommand(&m, cmd)
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		m = updated.(Model)
 		if m.panelList(source).SettingFilter() || m.panelList(source).FilterValue() != "ZZZZ_no_matches" || len(m.panelList(source).VisibleItems()) != 0 {
 			t.Fatalf("panel %v accepting zero matches cleared the filter", source)
 		}
-		for _, key := range []tea.KeyMsg{
-			{Type: tea.KeySpace},
-			{Type: tea.KeyRunes, Runes: []rune("d")},
+		for _, key := range []tea.KeyPressMsg{
+			{Code: tea.KeySpace, Text: " "},
+			keyText("d"),
 		} {
 			updated, cmd = m.Update(key)
 			m = updated.(Model)
@@ -99,7 +98,7 @@ func TestModel_AcceptingEmptyFilterKeepsRowActionsInactiveUntilEscape(t *testing
 				t.Fatalf("panel %v empty filtered row action %q triggered a command or prompt", source, key)
 			}
 		}
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		m = updated.(Model)
 		if m.panelList(source).FilterValue() != "" || len(m.panelList(source).VisibleItems()) == 0 {
 			t.Fatalf("panel %v Escape did not explicitly restore rows", source)

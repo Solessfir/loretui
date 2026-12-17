@@ -3,14 +3,14 @@ package ui
 import (
 	"errors"
 	"fmt"
+	"github.com/charmbracelet/x/ansi"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 
-	"github.com/charmbracelet/bubbles/cursor"
-	"github.com/charmbracelet/bubbles/list"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/list"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/solessfir/loretui/internal/lore"
 )
@@ -24,7 +24,7 @@ func TestModel_ResizeLeavesAtLeastOneColumnOfMargin(t *testing.T) {
 	m2 := updated.(Model)
 
 	leftOuter := m2.panelWidth + borderWidth
-	rightOuter := m2.diff.vp.Width + borderWidth
+	rightOuter := m2.diff.vp.Width() + borderWidth
 	if total := leftOuter + rightOuter; total >= 141 {
 		t.Fatalf("left+right outer width = %d, want strictly less than terminal width 141 (some margin)", total)
 	}
@@ -42,24 +42,24 @@ func TestModel_DiffScrollBoundsMatchDisplayedHeightAndResize(t *testing.T) {
 		}
 		m.diff.SetContentRaw(strings.Join(lines, "\n"))
 		for i := 0; i < 20; i++ {
-			var msg tea.Msg = tea.KeyMsg{Type: tea.KeyPgDown}
+			var msg tea.Msg = tea.KeyPressMsg{Code: tea.KeyPgDown}
 			if wheel {
-				msg = tea.MouseMsg{X: m.computeMouseLayout().leftW + 3, Y: 5, Button: tea.MouseButtonWheelDown}
+				msg = tea.MouseWheelMsg{X: m.computeMouseLayout().leftW + 3, Y: 5, Button: tea.MouseWheelDown}
 			}
 			updated, _ = m.Update(msg)
 			m = updated.(Model)
 		}
 		l := m.computeMouseLayout()
-		if m.diff.vp.Height != l.effDiffH || m.diff.vp.YOffset != 50-l.effDiffH {
-			t.Fatalf("wheel=%v scroll offset=%d height=%d, displayed height=%d", wheel, m.diff.vp.YOffset, m.diff.vp.Height, l.effDiffH)
+		if m.diff.vp.Height() != l.effDiffH || m.diff.vp.YOffset() != 50-l.effDiffH {
+			t.Fatalf("wheel=%v scroll offset=%d height=%d, displayed height=%d", wheel, m.diff.vp.YOffset(), m.diff.vp.Height(), l.effDiffH)
 		}
 		updated, _ = m.Update(tea.WindowSizeMsg{Width: 120, Height: 60})
 		m = updated.(Model)
 		l = m.computeMouseLayout()
-		if m.diff.vp.YOffset != 50-l.effDiffH {
-			t.Fatalf("wheel=%v resize kept offset=%d, want %d", wheel, m.diff.vp.YOffset, 50-l.effDiffH)
+		if m.diff.vp.YOffset() != 50-l.effDiffH {
+			t.Fatalf("wheel=%v resize kept offset=%d, want %d", wheel, m.diff.vp.YOffset(), 50-l.effDiffH)
 		}
-		viewLines := strings.Split(m.View(), "\n")
+		viewLines := strings.Split(m.View().Content, "\n")
 		if !strings.Contains(viewLines[l.diffAreaEnd-2], "line49") {
 			t.Fatal("last displayed diff row is blank after reaching bottom and growing the terminal")
 		}
@@ -74,15 +74,15 @@ func TestModel_DiffBoundsFollowAsynchronousFooterChanges(t *testing.T) {
 	m.diff.SetContentRaw(strings.Repeat("line\n", 49) + "last")
 	updated, _ = m.Update(branchesMsg{err: errors.New("error")})
 	m = updated.(Model)
-	if m.diff.vp.Height != m.computeMouseLayout().effDiffH {
+	if m.diff.vp.Height() != m.computeMouseLayout().effDiffH {
 		t.Fatal("error footer changed display without synchronizing viewport bounds")
 	}
 	m.diff.vp.GotoBottom()
 	updated, _ = m.Update(statusMsg{status: lore.Status{}})
 	m = updated.(Model)
 	l := m.computeMouseLayout()
-	if m.diff.vp.Height != l.effDiffH || m.diff.vp.YOffset != 50-l.effDiffH {
-		t.Fatalf("clearing error kept offset=%d height=%d, displayed=%d", m.diff.vp.YOffset, m.diff.vp.Height, l.effDiffH)
+	if m.diff.vp.Height() != l.effDiffH || m.diff.vp.YOffset() != 50-l.effDiffH {
+		t.Fatalf("clearing error kept offset=%d height=%d, displayed=%d", m.diff.vp.YOffset(), m.diff.vp.Height(), l.effDiffH)
 	}
 }
 
@@ -106,23 +106,23 @@ func TestModel_ListPaginationMatchesDisplayedRowsWithoutHiddenFilterChrome(t *te
 		updated, _ = m.Update(historyMsg{revisions: revisions})
 		m = updated.(Model)
 		m.focus = source
-		m.panelList(source).FilterInput.Cursor.SetMode(cursor.CursorStatic)
+		staticFilterCursor(m.panelList(source))
 		l := m.computeMouseLayout()
 		rows := map[focusPanel]int{focusFiles: l.effFilesH, focusBranches: l.effBranchesH, focusHistory: l.effHistoryH}[source]
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyPgDown})
+		updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyPgDown})
 		m = updated.(Model)
 		if m.panelList(source).Index() != rows || m.panelList(source).Paginator.PerPage != rows {
 			t.Fatalf("panel %v page selected=%d perpage=%d, displayed rows=%d", source, m.panelList(source).Index(), m.panelList(source).Paginator.PerPage, rows)
 		}
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/")})
+		updated, _ = m.Update(keyText("/"))
 		m = updated.(Model)
 		if !m.panelList(source).ShowFilter() || m.panelList(source).Paginator.PerPage != rows-2 {
 			t.Fatalf("panel %v filtering did not reserve its visible input and blank rows", source)
 		}
-		updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("0")})
+		updated, cmd := m.Update(keyText("0"))
 		m = updated.(Model)
 		applyFilterTestCommand(&m, cmd)
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		m = updated.(Model)
 		index := m.panelList(source).Index()
 		updated, _ = m.Update(tea.WindowSizeMsg{Width: 120, Height: 60})
@@ -359,7 +359,7 @@ func TestModel_ClickSelectsCorrectRowInScrolledFilesWindow(t *testing.T) {
 	// anchored at the top (j moves selection down one row at a time) -
 	// more presses than there are rows, clamped to the last item.
 	for i := 0; i < 30; i++ {
-		updated, _ = m3.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("j")})
+		updated, _ = m3.Update(keyText("j"))
 		m3 = updated.(Model)
 	}
 
@@ -371,7 +371,7 @@ func TestModel_ClickSelectsCorrectRowInScrolledFilesWindow(t *testing.T) {
 	foundAt := -1
 	for relY := 0; relY < 30; relY++ { // generous upper bound - the panel is nowhere near 30 rows tall in this test
 		clickY := 3 + 1 + relY // statusPanelHeight(3) + files top border(1) + row offset
-		updated, _ := m3.Update(tea.MouseMsg{X: 10, Y: clickY, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		updated, _ := m3.Update(tea.MouseClickMsg{X: 10, Y: clickY, Button: tea.MouseLeft})
 		m4 := updated.(Model)
 		if sel, ok := m4.files.SelectedItem().(fileItem); ok && sel.path == "file19.txt" {
 			foundAt = relY
@@ -404,8 +404,8 @@ func TestChangedFilePaths_CombinesFilesAndSkipsDirectories(t *testing.T) {
 func TestModel_DropsStaleMainContentResponse(t *testing.T) {
 	m := NewModel(&lore.FakeRunner{}, "test-repo", "/repo")
 	m.mainContentRequestID = 2
-	m.diff.vp.Width = 80
-	m.diff.vp.Height = 10
+	m.diff.vp.SetWidth(80)
+	m.diff.vp.SetHeight(10)
 	m.diff.SetContentRaw("new selection")
 
 	updated, cmd := m.Update(diffMsg{
@@ -438,7 +438,8 @@ func TestModel_MainContentReloadsWhenReturningToSource(t *testing.T) {
 			for _, pending := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/%s/pending=%t", first.name, second.name, pending), func(t *testing.T) {
 					m := NewModel(&lore.FakeRunner{}, "test-repo", "/repo")
-					m.diff.vp.Width, m.diff.vp.Height = 80, 10
+					m.diff.vp.SetWidth(80)
+					m.diff.vp.SetHeight(10)
 					m.status = lore.Status{Unstaged: []lore.FileChange{{Status: 'M', Path: "a.txt"}}}
 					m.rebuildFileItems()
 					m.localBranches = []lore.Branch{{Name: "main"}}
@@ -447,7 +448,7 @@ func TestModel_MainContentReloadsWhenReturningToSource(t *testing.T) {
 					m.rebuildHistoryItems()
 
 					jump := func(key string) tea.Cmd {
-						updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)})
+						updated, cmd := m.Update(keyText(key))
 						m = updated.(Model)
 						return cmd
 					}
@@ -496,14 +497,14 @@ func TestModel_MainContentKeepsRequestAcrossPassivePanels(t *testing.T) {
 	m := NewModel(&lore.FakeRunner{}, "test-repo", "/repo")
 	m.localBranches = []lore.Branch{{Name: "main"}}
 	m.refreshBranchesList()
-	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("3")})
+	updated, cmd := m.Update(keyText("3"))
 	m = updated.(Model)
 	if cmd == nil {
 		t.Fatal("initial branch selection did not load content")
 	}
 	requestID := m.mainContentRequestID
 	for _, key := range []string{"1", "5", "6", "3"} {
-		updated, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)})
+		updated, cmd = m.Update(keyText(key))
 		m = updated.(Model)
 		if cmd != nil || m.mainContentSource != focusBranches || m.mainContentRequestID != requestID {
 			t.Fatalf("jump to %s changed the branch content request", key)
@@ -519,12 +520,12 @@ func newFilteredTestModel(panel focusPanel) Model {
 	m.refreshBranchesList()
 	m.revisions = []lore.Revision{{Hash: "match", Message: "match"}, {Hash: "other", Message: "other"}}
 	m.rebuildHistoryItems()
-	m.files.FilterInput.Cursor.SetMode(cursor.CursorStatic)
-	m.branches.FilterInput.Cursor.SetMode(cursor.CursorStatic)
-	m.history.FilterInput.Cursor.SetMode(cursor.CursorStatic)
+	staticFilterCursor(&m.files)
+	staticFilterCursor(&m.branches)
+	staticFilterCursor(&m.history)
 	m.focus = panel
 	m.ensureMainContent()
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/")})
+	updated, _ := m.Update(keyText("/"))
 	return updated.(Model)
 }
 
@@ -558,20 +559,20 @@ func TestModel_FilterResultsReachEveryPanelAndEmptyMatchesBlockActions(t *testin
 	for _, panel := range []focusPanel{focusFiles, focusBranches, focusHistory} {
 		t.Run(fmt.Sprint(panel), func(t *testing.T) {
 			m := newFilteredTestModel(panel)
-			updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("match")})
+			updated, cmd := m.Update(keyText("match"))
 			m = updated.(Model)
 			applyFilterTestCommand(&m, cmd)
 			if got := filterTestList(m, panel).VisibleItems(); len(got) != 1 || !strings.Contains(got[0].FilterValue(), "match") {
 				t.Fatalf("filter matches = %v, want only match", got)
 			}
-			updated, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("_no_match")})
+			updated, cmd = m.Update(keyText("_no_match"))
 			m = updated.(Model)
 			applyFilterTestCommand(&m, cmd)
 			if got := filterTestList(m, panel).VisibleItems(); len(got) != 0 {
 				t.Fatalf("nonexistent query retained rows: %v", got)
 			}
 			for _, key := range []string{" ", "c", "x"} {
-				updated, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)})
+				updated, cmd = m.Update(keyText(key))
 				m = updated.(Model)
 				applyFilterTestCommand(&m, cmd)
 			}
@@ -586,9 +587,9 @@ func TestModel_FilterResultsKeepOriginAfterFocusChanges(t *testing.T) {
 	for _, panel := range []focusPanel{focusFiles, focusBranches, focusHistory} {
 		t.Run(fmt.Sprint(panel), func(t *testing.T) {
 			m := newFilteredTestModel(panel)
-			updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("match")})
+			updated, cmd := m.Update(keyText("match"))
 			m = updated.(Model)
-			updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			m = updated.(Model)
 			other := focusFiles
 			if panel == focusFiles {
@@ -611,13 +612,13 @@ func TestModel_FilterDropsOldQueriesAndRefreshResults(t *testing.T) {
 	for _, panel := range []focusPanel{focusFiles, focusBranches, focusHistory} {
 		t.Run(fmt.Sprint(panel), func(t *testing.T) {
 			m := newFilteredTestModel(panel)
-			updated, oldQuery := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("match")})
+			updated, oldQuery := m.Update(keyText("match"))
 			m = updated.(Model)
 			for range "match" {
-				updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyBackspace})
+				updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 				m = updated.(Model)
 			}
-			updated, currentQuery := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("other")})
+			updated, currentQuery := m.Update(keyText("other"))
 			m = updated.(Model)
 			applyFilterTestCommand(&m, currentQuery)
 			applyFilterTestCommand(&m, oldQuery)
@@ -675,10 +676,10 @@ func TestModel_FilteredRefreshKeepsLaterRowsReachable(t *testing.T) {
 			updated, cmd := m.Update(refresh)
 			m = updated.(Model)
 			applyFilterTestCommand(&m, cmd)
-			updated, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("match")})
+			updated, cmd = m.Update(keyText("match"))
 			m = updated.(Model)
 			applyFilterTestCommand(&m, cmd)
-			updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			m = updated.(Model)
 
 			updated, cmd = m.Update(refresh)
@@ -686,13 +687,13 @@ func TestModel_FilteredRefreshKeepsLaterRowsReachable(t *testing.T) {
 			applyFilterTestCommand(&m, cmd)
 			m.panelList(panel).Select(0)
 			for range 10 {
-				updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+				updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 				m = updated.(Model)
 			}
 			if got := m.panelList(panel).Index(); got != 10 {
 				t.Fatalf("ten Down keys selected index %d, want 10", got)
 			}
-			updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnd})
+			updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnd})
 			m = updated.(Model)
 			if got := m.panelList(panel).SelectedItem(); got == nil || !strings.Contains(got.FilterValue(), "match-11") {
 				t.Fatalf("End selected %v, want match-11", got)
@@ -717,7 +718,7 @@ func TestModel_FilterCommandsKeepImmutableItemsDuringMutation(t *testing.T) {
 				}
 				var cmd tea.Cmd
 				if origin == "input" {
-					updated, inputCmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("match")})
+					updated, inputCmd := m.Update(keyText("match"))
 					m = updated.(Model)
 					cmd = inputCmd
 				} else {
@@ -776,12 +777,12 @@ func TestModel_FilterInputKeepsQuerySnapshotAcrossKeys(t *testing.T) {
 	for _, panel := range []focusPanel{focusFiles, focusBranches, focusHistory} {
 		t.Run(fmt.Sprint(panel), func(t *testing.T) {
 			m := newFilteredTestModel(panel)
-			updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("match")})
+			updated, _ := m.Update(keyText("match"))
 			m = updated.(Model)
 			snapshot := m.panelList(panel).FilterInput
-			updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyLeft})
+			updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyLeft})
 			m = updated.(Model)
-			updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("x")})
+			updated, _ = m.Update(keyText("x"))
 			m = updated.(Model)
 			if snapshot.Value() != "match" || m.panelList(panel).FilterValue() != "matcxh" {
 				t.Fatalf("editing changed the prior query: snapshot=%q current=%q", snapshot.Value(), m.panelList(panel).FilterValue())
@@ -791,7 +792,7 @@ func TestModel_FilterInputKeepsQuerySnapshotAcrossKeys(t *testing.T) {
 }
 
 func TestWrapFilterCommandKeepsNonFilterMessagesAndNestedBatches(t *testing.T) {
-	key := tea.KeyMsg{Type: tea.KeyEsc}
+	key := tea.KeyPressMsg{Code: tea.KeyEsc}
 	if msg := wrapFilterCommand(func() tea.Msg { return key }, focusFiles, 7)(); fmt.Sprint(msg) != fmt.Sprint(key) {
 		t.Fatalf("non-filter message changed: %v", msg)
 	}
@@ -816,12 +817,12 @@ func TestModel_FailedStageRefreshesFilteredOptimisticRow(t *testing.T) {
 		m.status.Unstaged = append(m.status.Unstaged, lore.FileChange{Status: 'M', Path: fmt.Sprintf("match-%02d.txt", i)})
 	}
 	applyFilterTestCommand(&m, m.rebuildFileItems())
-	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("match")})
+	updated, cmd := m.Update(keyText("match"))
 	m = updated.(Model)
 	applyFilterTestCommand(&m, cmd)
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated.(Model)
-	updated, cmd = m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	updated, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 	m = updated.(Model)
 	var failure actionDoneMsg
 	var execute func(tea.Cmd)
@@ -853,13 +854,13 @@ func TestModel_FailedStageRefreshesFilteredOptimisticRow(t *testing.T) {
 	}
 	m.files.Select(0)
 	for range 10 {
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+		updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 		m = updated.(Model)
 	}
 	if got := m.files.Index(); got != 10 {
 		t.Fatalf("ten Down keys after rollback selected index %d, want 10", got)
 	}
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnd})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnd})
 	m = updated.(Model)
 	if item, ok := m.files.SelectedItem().(fileItem); !ok || item.change.Path != "match-11.txt" {
 		t.Fatalf("End after rollback selected %v, want match-11.txt", m.files.SelectedItem())
@@ -914,7 +915,7 @@ func TestModel_OptimisticStageInvalidatesEarlierStatus(t *testing.T) {
 	oldStatus := statusMsg{generation: m.refreshGeneration, status: lore.Status{Unstaged: []lore.FileChange{{Status: 'M', Path: "a.txt"}}}}
 	updated, _ := m.Update(oldStatus)
 	m = updated.(Model)
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 	m = updated.(Model)
 	updated, cmd := m.Update(oldStatus)
 	m = updated.(Model)
@@ -937,9 +938,9 @@ func TestModel_LastFailedOperationRefreshesSuccessfulOverlappingStage(t *testing
 	m.status.Unstaged = []lore.FileChange{{Status: 'M', Path: "a.txt"}, {Status: 'M', Path: "b.txt"}}
 	m.rebuildFileItems()
 	m.files.Select(1)
-	updated, fileCmd := m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	updated, fileCmd := m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 	m = updated.(Model)
-	updated, folderCmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a")})
+	updated, folderCmd := m.Update(keyText("a"))
 	m = updated.(Model)
 	var completion actionDoneMsg
 	var execute func(tea.Cmd)
@@ -1169,7 +1170,7 @@ func TestModel_LockToggleRejectsEarlierResponses(t *testing.T) {
 			}
 			updated, _ = m.Update(old)
 			m = updated.(Model)
-			updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("L")})
+			updated, cmd := m.Update(keyText("L"))
 			m = updated.(Model)
 			updated, _ = m.Update(old)
 			m = updated.(Model)
@@ -1234,7 +1235,7 @@ func TestModel_TabCyclesFocusForward(t *testing.T) {
 	if m.focus != focusFiles {
 		t.Fatalf("initial focus = %v, want focusFiles", m.focus)
 	}
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	m2 := updated.(Model)
 	if m2.focus != focusBranches {
 		t.Fatalf("focus after Tab = %v, want focusBranches", m2.focus)
@@ -1249,7 +1250,7 @@ func TestModel_SpaceOnUnstagedFileDispatchesStageCmd(t *testing.T) {
 	updated, _ := m.Update(statusMsg{status: lore.Status{Unstaged: []lore.FileChange{{Status: 'M', Path: "a.txt"}}}})
 	m2 := updated.(Model)
 
-	_, cmd := m2.Update(tea.KeyMsg{Type: tea.KeySpace})
+	_, cmd := m2.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 	if cmd == nil {
 		t.Fatal("expected a non-nil Cmd for Space on an unstaged file")
 	}
@@ -1291,7 +1292,7 @@ func TestModel_EnterOnFileDispatchesLoadDiffCmd(t *testing.T) {
 	updated, _ := m.Update(statusMsg{status: lore.Status{Unstaged: []lore.FileChange{{Status: 'M', Path: "a.txt"}}}})
 	m2 := updated.(Model)
 
-	_, cmd := m2.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := m2.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("expected a non-nil Cmd for Enter on a file")
 	}
@@ -1324,16 +1325,16 @@ func TestModel_CommitPromptSubmitsMessage(t *testing.T) {
 	updatedStatus, _ := m.Update(statusMsg{status: lore.Status{Staged: []lore.FileChange{{Status: 'A', Path: "a.txt"}}}})
 	m = updatedStatus.(Model)
 
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("c")})
+	updated, _ := m.Update(keyText("c"))
 	m2 := updated.(Model)
 	if m2.prompt != promptCommit {
 		t.Fatalf("prompt = %v, want promptCommit", m2.prompt)
 	}
 
-	updated, _ = m2.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("hi")})
+	updated, _ = m2.Update(keyText("hi"))
 	m3 := updated.(Model)
 
-	_, cmd := m3.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := m3.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("expected a non-nil Cmd when submitting the commit prompt")
 	}
@@ -1361,7 +1362,7 @@ func TestModel_ActionDoneMsgAppendsToCommandLogAndRefreshes(t *testing.T) {
 	m := NewModel(fake, "test-repo", "/repo")
 	updated, cmd := m.Update(actionDoneMsg{label: "Stage file", commands: []string{"lore stage a.txt"}})
 	m2 := updated.(Model)
-	if want := "Stage file\n  lore stage a.txt"; m2.log.View() != want {
+	if want := "Stage file\n  lore stage a.txt"; ansi.Strip(m2.log.View()) != want {
 		t.Fatalf("log.View() = %q, want %q", m2.log.View(), want)
 	}
 	if cmd == nil {
@@ -1407,7 +1408,7 @@ func TestModel_HistoryMsgUpdatesItemsEvenWhileFiltering(t *testing.T) {
 	m2 := updated.(Model)
 
 	var filterCmd tea.Cmd
-	m2.history, filterCmd = m2.history.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/")})
+	m2.history, filterCmd = m2.history.Update(keyText("/"))
 	_ = filterCmd
 	if !m2.history.SettingFilter() {
 		t.Fatal("expected history list to be in filter-typing state after \"/\"")
@@ -1431,7 +1432,7 @@ func TestModel_RefreshBranchesListPropagatesFilterCmd(t *testing.T) {
 	m2.focus = focusBranches
 
 	var filterCmd tea.Cmd
-	m2.branches, filterCmd = m2.branches.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/")})
+	m2.branches, filterCmd = m2.branches.Update(keyText("/"))
 	_ = filterCmd
 	if !m2.branches.SettingFilter() {
 		t.Fatal("expected branches list to be in filter-typing state after \"/\"")
@@ -1447,7 +1448,7 @@ func TestModel_LeftStackAndRightColumnPanelOrder(t *testing.T) {
 	m := NewModel(&lore.FakeRunner{}, "test-repo", "/repo")
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m2 := updated.(Model)
-	v := m2.View()
+	v := ansi.Strip(m2.View().Content)
 
 	for _, want := range []string{"[1]─Status", "[2]─Files", "[3]─", "[4]─History", "[5]─Diff", "Command Log"} {
 		if !strings.Contains(v, want) {

@@ -4,10 +4,11 @@ import (
 	"errors"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
-	"github.com/charmbracelet/bubbles/list"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/list"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 )
 
 type focusPanel int
@@ -40,19 +41,20 @@ const (
 	promptConfirmBranchMerge
 )
 
-func helpKeyMsg(binding string) tea.KeyMsg {
-	types := map[string]tea.KeyType{
-		" ": tea.KeySpace, "enter": tea.KeyEnter, "esc": tea.KeyEsc,
-		"tab": tea.KeyTab, "shift+tab": tea.KeyShiftTab,
-		"up": tea.KeyUp, "down": tea.KeyDown,
+func helpKeyMsg(binding string) tea.KeyPressMsg {
+	keys := map[string]tea.KeyPressMsg{
+		"space": {Code: tea.KeySpace, Text: " "}, "enter": {Code: tea.KeyEnter}, "esc": {Code: tea.KeyEscape},
+		"tab": {Code: tea.KeyTab}, "shift+tab": {Code: tea.KeyTab, Mod: tea.ModShift},
+		"up": {Code: tea.KeyUp}, "down": {Code: tea.KeyDown},
 	}
-	if kind, ok := types[binding]; ok {
-		return tea.KeyMsg{Type: kind}
+	if key, ok := keys[binding]; ok {
+		return key
 	}
-	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(binding)}
+	code, _ := utf8.DecodeRuneInString(binding)
+	return tea.KeyPressMsg{Code: code, Text: binding}
 }
 
-func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.focusedListIsFiltering() {
 		return m.updateFocusedList(msg)
 	}
@@ -64,7 +66,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "v":
 		// Drop mouse capture so the terminal's own click-drag selection works.
 		m.selectMode = true
-		return m, tea.DisableMouse
+		return m, nil
 
 	case "?":
 		(&m).openHelp()
@@ -159,11 +161,11 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.input = textinput.New()
 		m.input.Prompt = ""
 		m.input.Placeholder = "branch name"
-		m.input.Width = 40
+		m.input.SetWidth(40)
 		m.input.Focus()
 		return m, textinput.Blink
 
-	case " ":
+	case "space":
 		switch m.focus {
 		case focusFiles:
 			if item, ok := m.files.SelectedItem().(fileItem); ok {
@@ -362,12 +364,12 @@ func (m Model) focusedListIsFiltering() bool {
 	return false
 }
 
-func (m Model) updateFocusedList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) updateFocusedList(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	filterBefore := ""
 	if lst := m.panelList(m.focus); lst != nil {
 		filterBefore = lst.FilterValue()
-		if msg.Type == tea.KeyEnter && lst.SettingFilter() && filterBefore != "" && len(lst.VisibleItems()) == 0 {
+		if key, ok := msg.(tea.KeyPressMsg); ok && key.Code == tea.KeyEnter && lst.SettingFilter() && filterBefore != "" && len(lst.VisibleItems()) == 0 {
 			lst.SetFilterState(list.FilterApplied)
 			lst.FilterInput.Blur()
 			return m, m.ensureMainContent()
@@ -398,7 +400,7 @@ func (m Model) updateFocusedList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m Model) handlePromptKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.prompt == promptDiscardMenu {
 		isDir := m.pendingDiscardIsDir
 		mixed := m.pendingDiscardDirMixed
@@ -410,7 +412,7 @@ func (m Model) handlePromptKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "up", "k":
 			m.discardCursor = max(0, m.discardCursor-1)
 			return m, nil
-		case "enter", " ":
+		case "enter", "space":
 			key = [3]string{"x", "u", "esc"}[m.discardCursor]
 		}
 		switch key {

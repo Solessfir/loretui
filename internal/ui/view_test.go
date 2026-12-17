@@ -4,10 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 
 	"github.com/solessfir/loretui/internal/lore"
 )
@@ -19,7 +18,7 @@ func TestDiscardMenuFooterKeepsBusyIndicatorAndMenuShortcuts(t *testing.T) {
 	m.prompt = promptDiscardMenu
 	m.pendingDiscardPath = "file.txt"
 	startTestActivity(t, &m, m.activityCmd("Loading history", func() tea.Msg { return nil }))
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	lines := strings.Split(ansi.Strip(m.View().Content), "\n")
 	footer := lines[len(lines)-1]
 	if !strings.Contains(footer, "Loading history") || !strings.Contains(footer, "Execute: <enter> | Close/Cancel: <esc>") || strings.Contains(footer, "Stage:") {
 		t.Fatalf("discard footer lost busy state or showed unrelated shortcuts: %q", footer)
@@ -27,24 +26,21 @@ func TestDiscardMenuFooterKeepsBusyIndicatorAndMenuShortcuts(t *testing.T) {
 }
 
 func TestDialogFocusDimsPaneAndRestoresItsHighlight(t *testing.T) {
-	previous := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(previous) })
 	m := NewModel(&lore.FakeRunner{}, "test-repo", "/repo")
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = updated.(Model)
 	updated, _ = m.Update(statusMsg{status: lore.Status{Staged: []lore.FileChange{{Status: 'M', Path: "file.txt"}}}})
 	m = updated.(Model)
 	m.files.Select(1)
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("c")})
+	updated, _ = m.Update(keyText("c"))
 	m = updated.(Model)
-	if m.focus != focusFiles || m.prompt != promptCommit || !strings.Contains(m.View(), "\x1b[38;2;68;70;79mFiles\x1b[0m") {
-		t.Fatalf("dialog did not dim the remembered Files pane: %q", m.View())
+	if m.focus != focusFiles || m.prompt != promptCommit || !strings.Contains(m.View().Content, "\x1b[38;2;68;70;79mFiles\x1b[m") {
+		t.Fatalf("dialog did not dim the remembered Files pane: %q", m.View().Content)
 	}
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m = updated.(Model)
-	if m.focus != focusFiles || m.prompt != promptNone || m.files.Index() != 1 || !strings.Contains(m.View(), "\x1b[34mFiles\x1b[0m") {
-		t.Fatalf("closing dialog lost pane, selection, or focus highlight: %q", m.View())
+	if m.focus != focusFiles || m.prompt != promptNone || m.files.Index() != 1 || !strings.Contains(m.View().Content, "\x1b[34mFiles\x1b[m") {
+		t.Fatalf("closing dialog lost pane, selection, or focus highlight: %q", m.View().Content)
 	}
 }
 
@@ -55,23 +51,23 @@ func TestModel_ViewShowsContextualMainPanelTitle(t *testing.T) {
 	updated, _ = m2.Update(statusMsg{status: lore.Status{Unstaged: []lore.FileChange{{Status: 'M', Path: "a.txt"}}}})
 	m3 := updated.(Model)
 
-	if v := m3.View(); !strings.Contains(v, "Unstaged changes") {
+	if v := m3.View().Content; !strings.Contains(v, "Unstaged changes") {
 		t.Fatalf("View() with Files focused on an unstaged file must show 'Unstaged changes'; got:\n%s", v)
 	}
 
 	updated, _ = m3.Update(branchesMsg{branches: []lore.Branch{{Name: "main", Current: true}}})
 	m4 := updated.(Model)
-	updated, _ = m4.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("3")})
+	updated, _ = m4.Update(keyText("3"))
 	m5 := updated.(Model)
-	if v := m5.View(); !strings.Contains(v, "Log") {
+	if v := m5.View().Content; !strings.Contains(v, "Log") {
 		t.Fatalf("View() with Branches focused must show 'Log'; got:\n%s", v)
 	}
 
 	updated, _ = m5.Update(historyMsg{revisions: []lore.Revision{{Number: 1, Hash: "abc"}}})
 	m6 := updated.(Model)
-	updated, _ = m6.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("4")})
+	updated, _ = m6.Update(keyText("4"))
 	m7 := updated.(Model)
-	if v := m7.View(); !strings.Contains(v, "Patch") {
+	if v := m7.View().Content; !strings.Contains(v, "Patch") {
 		t.Fatalf("View() with History focused must show 'Patch'; got:\n%s", v)
 	}
 }
@@ -111,7 +107,7 @@ func TestViewFitsTerminalAndOnlyReplacesLayoutWhenPanesCannotFit(t *testing.T) {
 		m := NewModel(&lore.FakeRunner{}, strings.Repeat("界", 40), "/repo")
 		updated, _ := m.Update(tea.WindowSizeMsg{Width: tc.width, Height: tc.height})
 		m = updated.(Model)
-		view := m.View()
+		view := m.View().Content
 		if lipgloss.Width(view) > tc.width || lipgloss.Height(view) > tc.height {
 			t.Fatalf("%dx%d rendered %dx%d", tc.width, tc.height, lipgloss.Width(view), lipgloss.Height(view))
 		}
@@ -132,12 +128,12 @@ func TestViewCountsVisibleFilteredRowsIncludingNoMatches(t *testing.T) {
 			{text: "match", want: "1 of 1"},
 			{text: "_no_match", want: "0 of 0"},
 		} {
-			updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(tc.text)})
+			updated, cmd := m.Update(keyText(tc.text))
 			m = updated.(Model)
 			applyFilterTestCommand(&m, cmd)
 			l := m.computeMouseLayout()
 			bottom := map[focusPanel]int{focusFiles: l.branchesBoxTop - 1, focusBranches: l.historyBoxTop - 1, focusHistory: l.mainH - 1}[source]
-			line := strings.Split(m.View(), "\n")[bottom]
+			line := strings.Split(m.View().Content, "\n")[bottom]
 			if !strings.Contains(line, tc.want) {
 				t.Fatalf("panel %v displayed count %q, want %q", source, line, tc.want)
 			}
@@ -152,10 +148,10 @@ func TestViewBranchCountTracksActiveTab(t *testing.T) {
 	updated, _ = m.Update(branchesMsg{branches: []lore.Branch{{Name: "local1"}, {Name: "local2"}, {Name: "remote", Remote: true}}})
 	m = updated.(Model)
 	m.focus = focusBranches
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("]")})
+	updated, _ = m.Update(keyText("]"))
 	m = updated.(Model)
 	l := m.computeMouseLayout()
-	line := strings.Split(m.View(), "\n")[l.historyBoxTop-1]
+	line := strings.Split(m.View().Content, "\n")[l.historyBoxTop-1]
 	if !strings.Contains(line, "1 of 1") {
 		t.Fatalf("remote tab displayed count %q, want 1 of 1", line)
 	}
@@ -188,7 +184,7 @@ func TestModel_StatusTextShowsAheadBehindArrows(t *testing.T) {
 	updated, _ = m2.Update(statusMsg{status: lore.Status{Branch: "main", AheadCount: 2, BehindCount: 1}})
 	m3 := updated.(Model)
 
-	v := m3.View()
+	v := m3.View().Content
 	if !strings.Contains(v, "↓1↑2") {
 		t.Fatalf("View() must show the ahead/behind arrows; got:\n%s", v)
 	}
@@ -201,7 +197,7 @@ func TestModel_StatusTextHasNoArrowsWhenInSync(t *testing.T) {
 	updated, _ = m2.Update(statusMsg{status: lore.Status{Branch: "main"}})
 	m3 := updated.(Model)
 
-	v := m3.View()
+	v := m3.View().Content
 	if strings.Contains(v, "↓") || strings.Contains(v, "↑") {
 		t.Fatalf("View() must show no arrows when AheadCount/BehindCount are both 0; got:\n%s", v)
 	}
@@ -340,7 +336,7 @@ func TestBusyFooterSurvivesModalResizeAndSelectMode(t *testing.T) {
 	for _, size := range [][2]int{{120, 40}, {30, 8}, {15, 1}, {120, 40}} {
 		updated, _ = m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		m = updated.(Model)
-		if got := ansi.Strip(m.View()); !strings.Contains(got, busyFrames[m.activityFrame]) {
+		if got := ansi.Strip(m.View().Content); !strings.Contains(got, busyFrames[m.activityFrame]) {
 			t.Fatalf("size %v: busy footer disappeared: %q", size, got)
 		}
 		if m.input.Value() != "pending summary" || m.prompt != promptCommit {
@@ -354,7 +350,7 @@ func TestBusyFooterSurvivesModalResizeAndSelectMode(t *testing.T) {
 	}
 	updated, _ = m.Update(activityResultMsg{id: 1})
 	m = updated.(Model)
-	if got := ansi.Strip(m.View()); strings.Contains(got, "Loading status") {
+	if got := ansi.Strip(m.View().Content); strings.Contains(got, "Loading status") {
 		t.Fatalf("completed activity remains visible: %q", got)
 	}
 }
@@ -365,7 +361,7 @@ func TestModel_KeybindBarIsContextualNotGlobalNavOrQuit(t *testing.T) {
 	m := NewModel(&lore.FakeRunner{}, "test-repo", "/repo")
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m2 := updated.(Model)
-	v := m2.View()
+	v := m2.View().Content
 
 	if !strings.Contains(v, "Stage: <space>") {
 		t.Fatalf("Files-focused View() must show the Files keybind bar; got:\n%s", v)
@@ -476,7 +472,7 @@ func TestModel_StatusTextShowsBranchNotDuplicatedRepoName(t *testing.T) {
 	updated, _ = m2.Update(statusMsg{status: lore.Status{Branch: "feature-x"}})
 	m3 := updated.(Model)
 
-	v := m3.View()
+	v := ansi.Strip(m3.View().Content)
 	if !strings.Contains(v, "myrepo (feature-x)") {
 		t.Fatalf("View must show 'myrepo (feature-x)'; got:\n%s", v)
 	}

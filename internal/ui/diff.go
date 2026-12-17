@@ -3,9 +3,9 @@ package ui
 import (
 	"strings"
 
-	"github.com/charmbracelet/bubbles/key"
-	"github.com/charmbracelet/bubbles/viewport"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/viewport"
+	"charm.land/lipgloss/v2"
 )
 
 var (
@@ -21,7 +21,7 @@ type diffModel struct {
 }
 
 func newDiffModel(width, height int) diffModel {
-	vp := viewport.New(width, height)
+	vp := viewport.New(viewport.WithWidth(width), viewport.WithHeight(height))
 	// No horizontal scroll: a stray left/right arrow while focused would
 	// otherwise offset every line via viewport's own default keymap.
 	vp.KeyMap.Left = key.Binding{}

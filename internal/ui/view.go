@@ -4,8 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/list"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/list"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -126,7 +127,7 @@ func renderPanel(focused bool, width, height int, title, content string) string 
 	if focused {
 		s = focusedPanelStyle
 	}
-	return s.Width(width).Height(height).Render(title + "\n" + content)
+	return s.Width(width + borderWidth).Height(height + borderHeight).Render(title + "\n" + content)
 }
 
 // renderTitledPanelForStatus is a convenience for the compact status panel,
@@ -162,7 +163,7 @@ func (m Model) layoutFits() bool {
 		bottom += min(footerHeight, lipgloss.Height(footer))
 	}
 	available := m.height - bottom
-	if m.panelWidth < 1 || m.diff.vp.Width < 1 ||
+	if m.panelWidth < 1 || m.diff.vp.Width() < 1 ||
 		l.effFilesH < 1 || l.effBranchesH < 1 || l.effHistoryH < 1 || l.effDiffH < 1 ||
 		l.mainH > available || l.diffH+m.commandLogHeight() > available {
 		return false
@@ -204,7 +205,17 @@ func listPositionCount(items list.Model) string {
 	return fmt.Sprintf("%d of %d", current, total)
 }
 
-func (m Model) View() string {
+// View keeps mouse reporting off in select mode so the terminal can select text.
+func (m Model) View() tea.View {
+	v := tea.NewView(m.render())
+	v.AltScreen = true
+	if !m.selectMode {
+		v.MouseMode = tea.MouseModeCellMotion
+	}
+	return v
+}
+
+func (m Model) render() string {
 	if m.width == 0 {
 		return "loading..."
 	}
@@ -341,7 +352,7 @@ func (m Model) View() string {
 	// Focusing Command Log expands it to take over Diff's space entirely,
 	// matching lazygit's own extras-panel behavior - hiding rather than
 	// merely resizing Diff, since there's nothing useful to show it shrunk.
-	diffW := m.diff.vp.Width
+	diffW := m.diff.vp.Width()
 	logCommandLogFocused := m.focus == focusCommandLog
 
 	logOuterH := m.commandLogHeight()
@@ -366,7 +377,7 @@ func (m Model) View() string {
 		right = logPanel
 	} else {
 		diffPanel := renderTitledPanel(m.paneFocused(focusDiff), diffW, effDiffH, "5", m.mainPanelTitle(), m.diff.vp.View())
-		diffPanel = withScrollbar(diffPanel, m.diff.vp.YOffset, m.diff.totalLines, effDiffH, m.paneFocused(focusDiff))
+		diffPanel = withScrollbar(diffPanel, m.diff.vp.YOffset(), m.diff.totalLines, effDiffH, m.paneFocused(focusDiff))
 		right = lipgloss.JoinVertical(lipgloss.Left, diffPanel, logPanel)
 	}
 	main := lipgloss.JoinHorizontal(lipgloss.Top, left, right)

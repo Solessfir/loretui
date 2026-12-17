@@ -1,15 +1,13 @@
 package ui
 
 import (
-	"io"
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/cellbuf"
-	"github.com/muesli/termenv"
 
 	"github.com/solessfir/loretui/internal/lore"
 )
@@ -28,12 +26,12 @@ func updateHelp(m Model, msg tea.Msg) Model {
 }
 
 func typeHelp(m Model, text string) Model {
-	return updateHelp(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(text)})
+	return updateHelp(m, keyText(text))
 }
 
 func TestHelpSearchMatchesKeysDescriptionsAndFuzzyTerms(t *testing.T) {
 	for _, tc := range []struct{ query, binding string }{
-		{"DISCARD", "D"}, {"@shift+tab", "shift+tab"}, {"@space", " "}, {"stg", " "},
+		{"DISCARD", "D"}, {"@shift+tab", "shift+tab"}, {"@space", "space"}, {"stg", "space"},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			m := typeHelp(helpTestModel(), tc.query)
@@ -78,21 +76,21 @@ func TestHelpSearchNavigationAndEditingStayInsideModal(t *testing.T) {
 	if !m.showHelp || m.helpInput.Value() != "jkq?" || m.focus != focusFiles {
 		t.Fatal("printable keys executed bindings while searching")
 	}
-	m = updateHelp(m, tea.KeyMsg{Type: tea.KeyCtrlU})
+	m = updateHelp(m, tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
 	if m.helpInput.Value() != "" || !m.helpInput.Focused() {
 		t.Fatal("clearing query left editing mode")
 	}
 	m = typeHelp(m, "discard")
-	m = updateHelp(m, tea.KeyMsg{Type: tea.KeyDown})
+	m = updateHelp(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	if rank, _ := selectableRank(m.helpRows, m.helpCursor); rank != 2 {
 		t.Fatal("down did not navigate search results")
 	}
 	binding := m.helpRows[m.helpCursor].binding
-	m = updateHelp(m, tea.KeyMsg{Type: tea.KeyEsc})
+	m = updateHelp(m, tea.KeyPressMsg{Code: tea.KeyEsc})
 	if !m.showHelp || m.helpInput.Focused() || m.helpInput.Value() != "" || m.helpRows[m.helpCursor].binding != binding {
 		t.Fatal("escape did not clear search and preserve selected binding")
 	}
-	m = updateHelp(m, tea.KeyMsg{Type: tea.KeyEsc})
+	m = updateHelp(m, tea.KeyPressMsg{Code: tea.KeyEsc})
 	if m.showHelp {
 		t.Fatal("second escape did not close help")
 	}
@@ -101,8 +99,8 @@ func TestHelpSearchNavigationAndEditingStayInsideModal(t *testing.T) {
 func TestHelpSearchZeroMatchesCannotExecuteStaleBinding(t *testing.T) {
 	m := typeHelp(helpTestModel(), "zzzzzzzz")
 	for _, msg := range []tea.Msg{
-		tea.KeyMsg{Type: tea.KeyEnter}, tea.KeyMsg{Type: tea.KeyUp}, tea.KeyMsg{Type: tea.KeyDown},
-		tea.MouseMsg{Button: tea.MouseButtonWheelDown}, tea.MouseMsg{Button: tea.MouseButtonWheelUp},
+		tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Code: tea.KeyUp}, tea.KeyPressMsg{Code: tea.KeyDown},
+		tea.MouseWheelMsg{Button: tea.MouseWheelDown}, tea.MouseWheelMsg{Button: tea.MouseWheelUp},
 	} {
 		m = updateHelp(m, msg)
 	}
@@ -111,7 +109,7 @@ func TestHelpSearchZeroMatchesCannotExecuteStaleBinding(t *testing.T) {
 		!strings.Contains(view, "No matching keybindings") || !strings.Contains(view, "0 of 0") {
 		t.Fatal("empty search did not remain safely visible")
 	}
-	m = updateHelp(m, tea.KeyMsg{Type: tea.KeyBackspace})
+	m = updateHelp(m, tea.KeyPressMsg{Code: tea.KeyBackspace})
 	if m.helpInput.Value() != "zzzzzzz" {
 		t.Fatal("backspace did not edit an empty result query")
 	}
@@ -119,7 +117,7 @@ func TestHelpSearchZeroMatchesCannotExecuteStaleBinding(t *testing.T) {
 
 func TestHelpSearchResizeAndBackgroundCompletionPreserveState(t *testing.T) {
 	m := typeHelp(helpTestModel(), "discard")
-	m = updateHelp(m, tea.KeyMsg{Type: tea.KeyDown})
+	m = updateHelp(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	selected := m.helpRows[m.helpCursor].binding
 	start := startTestActivity(t, &m, m.activityCmd("Loading diff", func() tea.Msg {
 		return diffMsg{request: mainContentRequest{id: 999}}
@@ -148,7 +146,7 @@ func TestFilteredHelpExecutionRetainsConfirmation(t *testing.T) {
 	if _, total := selectableRank(m.helpRows, m.helpCursor); total != 1 || m.helpRows[m.helpCursor].binding != "D" {
 		t.Fatal("search did not isolate discard-all action")
 	}
-	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated.(Model)
 	if cmd != nil || m.showHelp || m.prompt != promptConfirmDiscardAll || len(fake.Calls) != 0 || len(m.pendingDiscardPaths) != 1 {
 		t.Fatal("executing filtered binding bypassed confirmation")
@@ -157,7 +155,7 @@ func TestFilteredHelpExecutionRetainsConfirmation(t *testing.T) {
 
 func TestHelpSearchEditsDoNotMutatePreviousModel(t *testing.T) {
 	m := typeHelp(helpTestModel(), "discard")
-	m = updateHelp(m, tea.KeyMsg{Type: tea.KeyLeft})
+	m = updateHelp(m, tea.KeyPressMsg{Code: tea.KeyLeft})
 	updated := typeHelp(m, "X")
 	if m.helpInput.Value() != "discard" || updated.helpInput.Value() != "discarXd" {
 		t.Fatal("editing search mutated the previous model's input")
@@ -185,7 +183,7 @@ func TestHelpSearchResizeReflowsInputViewport(t *testing.T) {
 			if !strings.Contains(lines[0], "Keybindings") || !strings.Contains(lines[len(lines)-2], m.helpInput.Prompt) {
 				t.Fatalf("search input disappeared or overwrote title at width %d", width)
 			}
-			if lipgloss.Width(m.helpInput.View()) > m.helpInput.Width+lipgloss.Width(m.helpInput.Prompt)+1 {
+			if lipgloss.Width(m.helpInput.View()) > m.helpInput.Width()+lipgloss.Width(m.helpInput.Prompt)+1 {
 				t.Fatalf("search viewport did not fit resized input at width %d", width)
 			}
 			if m.helpInput.Value() != strings.Repeat("x", 100) || m.helpInput.Position() != position || !m.helpInput.Focused() {
@@ -198,7 +196,7 @@ func TestHelpSearchResizeReflowsInputViewport(t *testing.T) {
 func TestFilteredHelpKeepsSectionsPaddingAndBottomInput(t *testing.T) {
 	m := helpTestModel()
 	initial := m.renderHelpModal()
-	if !strings.Contains(strings.Split(initial, "\n")[0], "──(Type to filter)") {
+	if !strings.Contains(ansi.Strip(strings.Split(initial, "\n")[0]), "──(Type to filter)") {
 		t.Fatal("unfiltered help did not show its filter hint")
 	}
 	m = typeHelp(m, "discard")
@@ -206,7 +204,7 @@ func TestFilteredHelpKeepsSectionsPaddingAndBottomInput(t *testing.T) {
 		t.Fatal("filtered help did not keep the matching section and select its first binding")
 	}
 	box := m.renderHelpModal()
-	lines := strings.Split(box, "\n")
+	lines := strings.Split(ansi.Strip(box), "\n")
 	if strings.Contains(lines[0], "(Type to filter)") || strings.Contains(lines[0], "@ for keys") {
 		t.Fatal("filtered help showed a redundant header hint")
 	}
@@ -224,18 +222,13 @@ func TestFilteredHelpKeepsSectionsPaddingAndBottomInput(t *testing.T) {
 	if strings.Trim(lines[len(lines)-4], "│ ") != "" {
 		t.Fatal("filtered help did not pad the body above its filter input")
 	}
-	m = updateHelp(m, tea.KeyMsg{Type: tea.KeyDown})
+	m = updateHelp(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	if !strings.Contains(m.renderHelpModal(), "2 of 2") {
 		t.Fatal("filtered binding count included its section heading")
 	}
 }
 
 func TestFilteredHelpKeepsSectionColorAndSelectionBackground(t *testing.T) {
-	previous := lipgloss.DefaultRenderer()
-	renderer := lipgloss.NewRenderer(io.Discard)
-	renderer.SetColorProfile(termenv.TrueColor)
-	lipgloss.SetDefaultRenderer(renderer)
-	t.Cleanup(func() { lipgloss.SetDefaultRenderer(previous) })
 	m := typeHelp(helpTestModel(), "discard")
 	box := m.renderHelpModal()
 	cells := cellbuf.NewBuffer(lipgloss.Width(box), lipgloss.Height(box))

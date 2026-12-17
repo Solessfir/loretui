@@ -9,7 +9,7 @@ import (
 	"runtime"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/solessfir/loretui/internal/config"
 	"github.com/solessfir/loretui/internal/lore"
@@ -59,9 +59,10 @@ func run() error {
 
 	runner := lore.NewExecRunner(binPath, repoRoot)
 	defer runner.Shutdown()
+	ui.SetNerdFontIcons(cfg.NerdFontIcons)
 	model := ui.NewModel(runner, filepath.Base(repoRoot), repoRoot)
 
-	program := tea.NewProgram(model, tea.WithAltScreen(), tea.WithMouseCellMotion())
+	program := tea.NewProgram(model)
 	_, err = program.Run()
 	return err
 }

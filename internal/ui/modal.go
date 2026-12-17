@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -81,9 +81,9 @@ func (m Model) renderCommitModal() string {
 func (m Model) renderInputModal(title string, count bool) string {
 	width := m.popupWidth(80)
 	// Textinput renders a cursor cell in addition to its configured width.
-	m.input.Width = max(1, width-lipgloss.Width(m.input.Prompt)-1)
+	m.input.SetWidth(max(1, width-lipgloss.Width(m.input.Prompt)-1))
 	m.input.SetCursor(m.input.Position())
-	box := focusedPanelStyle.Width(width).Height(1).Render(m.input.View())
+	box := focusedPanelStyle.Width(width + borderWidth).Height(1 + borderHeight).Render(m.input.View())
 	box = injectTitle(box, "", title, 0, true)
 	if count {
 		box = withTopRightCount(box, fmt.Sprintf("%d", len([]rune(m.input.Value()))), true)
@@ -156,7 +156,7 @@ func (m Model) renderDiscardMenuModal() string {
 		}
 		lines = append(lines, reason...)
 	}
-	tooltip := unfocusedPanelStyle.Width(width).Render(strings.Join(lines, "\n"))
+	tooltip := unfocusedPanelStyle.Width(width + borderWidth).Render(strings.Join(lines, "\n"))
 	return lipgloss.JoinVertical(lipgloss.Left, menu, tooltip)
 }
 
@@ -179,7 +179,7 @@ func (m Model) localHelpRows() []helpRow {
 	switch m.focus {
 	case focusFiles:
 		return []helpRow{
-			{key: "space", binding: " ", desc: "Stage / unstage selected file, or a whole folder recursively"},
+			{key: "space", binding: "space", desc: "Stage / unstage selected file, or a whole folder recursively"},
 			{key: "a", binding: "a", desc: "Stage / unstage everything"},
 			{key: "enter", binding: "enter", desc: "Expand/collapse folder, or show the selected file's diff"},
 			{key: "c", binding: "c", desc: "Commit staged changes"},
@@ -190,14 +190,14 @@ func (m Model) localHelpRows() []helpRow {
 		}
 	case focusBranches:
 		return []helpRow{
-			{key: "space", binding: " ", desc: "Checkout selected branch"},
+			{key: "space", binding: "space", desc: "Checkout selected branch"},
 			{key: "n", binding: "n", desc: "Create new branch"},
 			{key: "M", binding: "M", desc: "Merge selected branch into the current one"},
 			{key: "g", binding: "g", desc: "Reset current branch to selected branch"},
 		}
 	case focusHistory:
 		return []helpRow{
-			{key: "space", binding: " ", desc: "Checkout selected revision"},
+			{key: "space", binding: "space", desc: "Checkout selected revision"},
 			{key: "d", binding: "d", desc: "Drop (revert) selected revision"},
 			{key: "g", binding: "g", desc: "Reset current branch to selected revision"},
 		}

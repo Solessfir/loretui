@@ -1,18 +1,14 @@
 package ui
 
 import (
+	"github.com/charmbracelet/x/ansi"
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
+	"charm.land/lipgloss/v2"
 )
 
 func TestPanelTabsStayBluePlainWhenUnfocused(t *testing.T) {
-	prev := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	defer lipgloss.SetColorProfile(prev)
-
 	for _, focused := range []bool{false, true} {
 		for _, firstActive := range []bool{false, true} {
 			panel := renderDualTitledPanel(focused, 45, 1, "3", "Local branches", "Remotes", firstActive, "main")
@@ -21,7 +17,7 @@ func TestPanelTabsStayBluePlainWhenUnfocused(t *testing.T) {
 			if firstActive {
 				active = "Local branches"
 			}
-			if !strings.Contains(top, "\x1b[34m"+active+"\x1b[0m") || strings.Contains(top, "\x1b[1;") || strings.Contains(top, "\x1b[1m") {
+			if !strings.Contains(top, "\x1b[34m"+active+"\x1b[m") || strings.Contains(top, "\x1b[1;") || strings.Contains(top, "\x1b[1m") {
 				t.Fatalf("focused=%v firstActive=%v: active tab lost blue plain style: %q", focused, firstActive, top)
 			}
 			if !focused && !strings.Contains(top, "\x1b[38;2;68;70;79m") {
@@ -33,7 +29,7 @@ func TestPanelTabsStayBluePlainWhenUnfocused(t *testing.T) {
 			}
 			wantInactive := inactive
 			if !focused {
-				wantInactive = "\x1b[38;2;68;70;79m" + inactive + "\x1b[0m"
+				wantInactive = "\x1b[38;2;68;70;79m" + inactive + "\x1b[m"
 			}
 			if !strings.Contains(top, wantInactive) {
 				t.Fatalf("focused=%v: inactive tab lost its style: %q", focused, top)
@@ -45,9 +41,6 @@ func TestPanelTabsStayBluePlainWhenUnfocused(t *testing.T) {
 func TestWithBottomCount_PreservesBorderColor(t *testing.T) {
 	// Force a real color profile - under `go test`'s non-tty default, color
 	// output is stripped entirely and a missing style would pass invisibly.
-	prev := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	defer lipgloss.SetColorProfile(prev)
 
 	p := renderTitledPanel(true, 20, 3, "1", "Files", "M a.go\nM b.go\nM c.go")
 	p = withBottomCount(p, "3 of 3", true)
@@ -66,7 +59,7 @@ func TestWithBottomCount_PadsBothSidesOfCount(t *testing.T) {
 	p := renderTitledPanel(false, 20, 3, "1", "Files", "M a.go\nM b.go\nM c.go")
 	p = withBottomCount(p, "1 of 34", false)
 	lines := strings.Split(p, "\n")
-	bottom := lines[len(lines)-1]
+	bottom := ansi.Strip(lines[len(lines)-1])
 
 	if !strings.HasSuffix(bottom, "1 of 34─╯") {
 		t.Fatalf("bottom border must have a ─ between the count and the corner; got %q", bottom)
@@ -115,7 +108,7 @@ func TestWithScrollbar_ThumbReplacesBorderCellInsteadOfAddingAColumn(t *testing.
 
 	thumbRows := map[int]bool{}
 	for i, l := range lines {
-		if strings.HasSuffix(l, "▐") {
+		if strings.HasSuffix(ansi.Strip(l), "▐") {
 			thumbRows[i] = true
 		}
 	}
@@ -130,7 +123,7 @@ func TestWithScrollbar_ThumbReplacesBorderCellInsteadOfAddingAColumn(t *testing.
 		if w := lipgloss.Width(l); w != origWidth {
 			t.Fatalf("row %d width = %d, want unchanged %d - the thumb must replace the border cell, not add a column", i, w, origWidth)
 		}
-		if !thumbRows[i] && !strings.HasSuffix(l, "│") {
+		if !thumbRows[i] && !strings.HasSuffix(ansi.Strip(l), "│") {
 			t.Fatalf("non-thumb row %d lost its normal border character: %q", i, l)
 		}
 	}

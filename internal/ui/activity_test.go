@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/solessfir/loretui/internal/lore"
 )
@@ -61,7 +61,7 @@ func TestActivity_KeyActionsAllocateDistinctIDsAndRespectPushGuard(t *testing.T)
 	m := NewModel(&lore.FakeRunner{}, "repo", "/repo")
 	var previous uint64 = 4
 	for _, key := range []string{"p", "p", "P"} {
-		updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)})
+		updated, cmd := m.Update(keyText(key))
 		m = updated.(Model)
 		start := startTestActivity(t, &m, cmd)
 		if start.id <= previous || m.nextActivityID != start.id {
@@ -69,7 +69,7 @@ func TestActivity_KeyActionsAllocateDistinctIDsAndRespectPushGuard(t *testing.T)
 		}
 		previous = start.id
 	}
-	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("P")})
+	updated, cmd := m.Update(keyText("P"))
 	m = updated.(Model)
 	if cmd != nil || m.nextActivityID != previous || len(m.activities) != 3 {
 		t.Fatal("blocked second push allocated work or another timer")

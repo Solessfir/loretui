@@ -4,10 +4,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/list"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/list"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/solessfir/loretui/internal/lore"
 )
@@ -147,11 +147,11 @@ func newPanelList(delegate list.ItemDelegate) list.Model {
 	l.SetShowStatusBar(false)
 	l.SetShowHelp(false)
 	l.SetShowPagination(false)
-	l.Styles.FilterPrompt = l.Styles.FilterPrompt.UnsetForeground()
-	l.Styles.FilterCursor = l.Styles.FilterCursor.UnsetForeground()
+	l.Styles.Filter.Focused.Prompt = l.Styles.Filter.Focused.Prompt.UnsetForeground()
+	l.Styles.Filter.Blurred.Prompt = l.Styles.Filter.Blurred.Prompt.UnsetForeground()
+	l.Styles.Filter.Cursor.Color = nil
 	l.Styles.NoItems = l.Styles.NoItems.UnsetForeground()
-	l.FilterInput.PromptStyle = l.Styles.FilterPrompt
-	l.FilterInput.Cursor.Style = l.Styles.FilterCursor
+	l.FilterInput.SetStyles(l.Styles.Filter)
 	return l
 }
 
@@ -263,8 +263,8 @@ func (m Model) computeMouseLayout() mouseLayout {
 // the cursor). A list only scrolls when it actually has more items than
 // fit on screen ("room to scroll"); otherwise the wheel event is simply a
 // no-op there.
-func (m Model) handleMouseWheel(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
-	if msg.Button != tea.MouseButtonWheelUp && msg.Button != tea.MouseButtonWheelDown {
+func (m Model) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
+	if msg.Button != tea.MouseWheelUp && msg.Button != tea.MouseWheelDown {
 		return m, nil
 	}
 	if m.prompt != promptNone || !m.layoutFits() {
@@ -278,7 +278,7 @@ func (m Model) handleMouseWheel(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	}
 
 	delta := 1
-	if msg.Button == tea.MouseButtonWheelUp {
+	if msg.Button == tea.MouseWheelUp {
 		delta = -1
 	}
 
@@ -323,7 +323,7 @@ func (m Model) handleMouseWheel(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		relY := y - (l.diffBoxTop + 1)
 		relX := x - (l.diffBoxLeft + 1)
 		if relY >= 0 && relY < l.effDiffH {
-			mm := tea.MouseMsg{X: relX, Y: relY, Button: msg.Button, Action: msg.Action}
+			mm := tea.MouseWheelMsg{X: relX, Y: relY, Button: msg.Button}
 			var cmd tea.Cmd
 			m.diff.vp, cmd = m.diff.vp.Update(mm)
 			return m, cmd
@@ -335,8 +335,8 @@ func (m Model) handleMouseWheel(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 // handleMouseClick handles left-clicks to focus panels and select items inside
 // lists (Files, Branches, History), similar to lazygit mouse behavior.
 // Diff viewport also receives mouse events for scrolling.
-func (m Model) handleMouseClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
-	if msg.Action != tea.MouseActionPress || msg.Button != tea.MouseButtonLeft {
+func (m Model) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) {
+	if msg.Button != tea.MouseLeft {
 		return m, nil
 	}
 	if m.prompt != promptNone || !m.layoutFits() {
@@ -431,7 +431,7 @@ func (m Model) handleMouseClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 				relY := y - (diffBoxTop + 1)
 				relX := x - (diffBoxLeft + 1)
 				if relY >= 0 && relY < effDiffH {
-					mm := tea.MouseMsg{X: relX, Y: relY, Button: msg.Button, Action: msg.Action}
+					mm := tea.MouseClickMsg{X: relX, Y: relY, Button: msg.Button}
 					m.diff.vp, cmd = m.diff.vp.Update(mm)
 				}
 			}
@@ -690,7 +690,7 @@ func (m *Model) openCommitPrompt() {
 	m.prompt = promptCommit
 	m.input = textinput.New()
 	m.input.Prompt = ""
-	m.input.Width = 60
+	m.input.SetWidth(60)
 	m.input.Focus()
 }
 
@@ -844,7 +844,7 @@ func (m *Model) resize() {
 	m.recomputePanelHeights()
 
 	diffInnerW := max(0, rightWidth-borderWidth)
-	m.diff.vp.Width = diffInnerW
+	m.diff.vp.SetWidth(diffInnerW)
 	m.syncPanelSizes()
 
 	// Branches/History's selected-row width is baked into their delegate
@@ -897,8 +897,8 @@ func (m *Model) syncPanelSizes() {
 		panel.items.SetShowFilter(panel.items.SettingFilter())
 		panel.items.SetSize(m.panelWidth, max(0, panel.height))
 	}
-	m.diff.vp.Height = max(0, l.effDiffH)
-	m.diff.vp.SetYOffset(m.diff.vp.YOffset)
+	m.diff.vp.SetHeight(max(0, l.effDiffH))
+	m.diff.vp.SetYOffset(m.diff.vp.YOffset())
 }
 
 // rebuildFileItems recomputes the Files list's items (including lock/
@@ -1191,27 +1191,49 @@ func (m Model) Update(msg tea.Msg) (updated tea.Model, cmd tea.Cmd) {
 		}
 		return m, nil
 
-	case tea.MouseMsg:
+	case tea.MouseWheelMsg:
 		if !m.layoutFits() {
 			return m, nil
 		}
 		if m.showHelp {
-			// Mouse wheel moves the selection like j/k; other clicks
-			// harmlessly no-op instead of reaching panels underneath.
+			// Mouse wheel moves the selection like j/k.
 			switch msg.Button {
-			case tea.MouseButtonWheelDown:
+			case tea.MouseWheelDown:
 				m.helpCursor = nextSelectable(m.helpRows, m.helpCursor)
-			case tea.MouseButtonWheelUp:
+			case tea.MouseWheelUp:
 				m.helpCursor = prevSelectable(m.helpRows, m.helpCursor)
 			}
 			return m, nil
 		}
-		if msg.Button == tea.MouseButtonWheelUp || msg.Button == tea.MouseButtonWheelDown {
-			return m.handleMouseWheel(msg)
+		return m.handleMouseWheel(msg)
+
+	case tea.MouseClickMsg:
+		// Clicks under the help popup harmlessly no-op instead of reaching panels underneath.
+		if !m.layoutFits() || m.showHelp {
+			return m, nil
 		}
 		return m.handleMouseClick(msg)
 
-	case tea.KeyMsg:
+	case tea.PasteMsg:
+		if m.width > 0 && !m.layoutFits() {
+			return m, nil
+		}
+		switch {
+		case m.showHelp:
+			m.helpInput.Focus()
+			return m.updateHelpInput(msg)
+		case m.prompt == promptCommit || m.prompt == promptNewBranch:
+			var cmd tea.Cmd
+			m.input, cmd = m.input.Update(msg)
+			return m, cmd
+		case m.prompt == promptNone && m.focusedListIsFiltering():
+			lst := m.panelList(m.focus)
+			lst.FilterInput.SetValue(lst.FilterValue())
+			return m.updateFocusedList(msg)
+		}
+		return m, nil
+
+	case tea.KeyPressMsg:
 		if m.width > 0 && !m.layoutFits() {
 			if msg.String() == "q" || msg.String() == "ctrl+c" {
 				return m, tea.Quit
@@ -1221,7 +1243,7 @@ func (m Model) Update(msg tea.Msg) (updated tea.Model, cmd tea.Cmd) {
 		if m.selectMode {
 			// Any key exits select mode and restores mouse capture.
 			m.selectMode = false
-			return m, tea.EnableMouseCellMotion
+			return m, nil
 		}
 		if m.showHelp {
 			return m.handleHelpKey(msg)

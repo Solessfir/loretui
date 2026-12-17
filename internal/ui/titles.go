@@ -4,7 +4,7 @@ import (
 	"math"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -114,8 +114,8 @@ func dualTitleTabAtColumn(num, firstName, secondName string, paneWidth, column i
 // renderTitledPanel renders a bordered panel whose title lives in the top
 // border (via injectTitle), not as an interior content line, freeing the
 // entire interior height for actual list/diff content. width/height are
-// the values passed to lipgloss's Width/Height; the rendered box has
-// visual size width+borderWidth by height+borderHeight.
+// the interior size; the rendered box has visual size width+borderWidth by
+// height+borderHeight.
 func renderTitledPanel(focused bool, width, height int, num, title, content string) string {
 	s := unfocusedPanelStyle
 	if focused {
@@ -125,7 +125,7 @@ func renderTitledPanel(focused bool, width, height int, num, title, content stri
 	// Lipgloss will add the rounded border around the given w/h.
 	// Trim any leading newlines/blank lines so there is no extra top padding/gap inside the window.
 	content = fitPanelContent(content, width, height)
-	box := s.Width(width).Height(height).Render(content)
+	box := s.Width(width + borderWidth).Height(height + borderHeight).Render(content)
 	// Overwrite the first line with a titled border, e.g. ╭─[1]─Files────╮
 	return injectTitle(box, num, title, 0, focused)
 }
@@ -140,7 +140,7 @@ func renderDualTitledPanel(focused bool, width, height int, num, firstName, seco
 	}
 	// Trim any leading newlines/blank lines so there is no extra top padding/gap inside the window.
 	content = fitPanelContent(content, width, height)
-	box := s.Width(width).Height(height).Render(content)
+	box := s.Width(width + borderWidth).Height(height + borderHeight).Render(content)
 	return injectDualTitle(box, num, firstName, secondName, firstActive, 0, focused)
 }
 
