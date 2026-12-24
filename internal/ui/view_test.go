@@ -18,6 +18,7 @@ func TestDiscardMenuFooterKeepsBusyIndicatorAndMenuShortcuts(t *testing.T) {
 	m.prompt = promptDiscardMenu
 	m.pendingDiscardPath = "file.txt"
 	startTestActivity(t, &m, m.activityCmd("Loading history", func() tea.Msg { return nil }))
+	m.activityStarted = nil // long enough ago to be shown
 	lines := strings.Split(ansi.Strip(m.View().Content), "\n")
 	footer := lines[len(lines)-1]
 	if !strings.Contains(footer, "Loading history") || !strings.Contains(footer, "Execute: <enter> | Close/Cancel: <esc>") || strings.Contains(footer, "Stage:") {
@@ -30,6 +31,8 @@ func TestDialogFocusDimsPaneAndRestoresItsHighlight(t *testing.T) {
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = updated.(Model)
 	updated, _ = m.Update(statusMsg{status: lore.Status{Staged: []lore.FileChange{{Status: 'M', Path: "file.txt"}}}})
+	m = updated.(Model)
+	updated, _ = m.Update(statusMsg{status: lore.Status{Staged: []lore.FileChange{{Status: 'M', Path: "a.txt"}, {Status: 'M', Path: "file.txt"}}}})
 	m = updated.(Model)
 	m.files.Select(1)
 	updated, _ = m.Update(keyText("c"))
@@ -245,10 +248,9 @@ func TestKeybindBarFor_FilesMatchesLazygitsDisplayOnScreenSet(t *testing.T) {
 func TestKeybindBarFor_BranchesMatchesLazygitsSupportedSubset(t *testing.T) {
 	// Ground truth: branches_controller.go's DisplayOnScreen set is
 	// Checkout(space)/New(n)/Delete(d)/Rebase(r)/Merge(M)/Reset(g)/Upstream(u).
-	// lore has no delete/rebase/merge/upstream equivalent (checked
-	// lore-cli-commands.md), so only Checkout/New/Reset carry over.
+	// lore has no delete/rebase/upstream equivalent.
 	got := keybindBarFor(focusBranches)
-	want := "Checkout: <space> | New branch: n | Reset: g | Keybindings: ?"
+	want := "Checkout: <space> | New branch: n | Merge: M | Reset: g | Keybindings: ?"
 	if got != want {
 		t.Fatalf("keybindBarFor(focusBranches) = %q, want %q", got, want)
 	}
@@ -268,9 +270,9 @@ func TestKeybindBarFor_HistoryMatchesLazygitsSupportedSubset(t *testing.T) {
 	}
 }
 
-func TestKeybindBarFor_DiffHasNoBoundActionsYet(t *testing.T) {
-	if got := keybindBarFor(focusDiff); got != "" {
-		t.Fatalf("keybindBarFor(focusDiff) = %q, want empty (Diff panel is scroll-only)", got)
+func TestKeybindBarFor_DiffShowsOnlyTheHelpHint(t *testing.T) {
+	if got := keybindBarFor(focusDiff); got != helpHint {
+		t.Fatalf("keybindBarFor(focusDiff) = %q, want %q (Diff panel is scroll-only)", got, helpHint)
 	}
 }
 
@@ -306,6 +308,7 @@ func TestBusyFooterFramesAndWholeShortcuts(t *testing.T) {
 	m := NewModel(&lore.FakeRunner{}, "test-repo", "/repo")
 	updated, _ := m.Update(activityStartMsg{id: 1, name: "Staging"})
 	m = updated.(Model)
+	m.activityStarted = nil
 	for frame, dots := range busyFrames {
 		m.activityFrame = frame
 		got := ansi.Strip(m.footerText(30, "Stage: <space> | Commit: c"))
@@ -331,6 +334,7 @@ func TestBusyFooterSurvivesModalResizeAndSelectMode(t *testing.T) {
 	m := NewModel(&lore.FakeRunner{}, "test-repo", "/repo")
 	updated, _ := m.Update(activityStartMsg{id: 1, name: "Loading status"})
 	m = updated.(Model)
+	m.activityStarted = nil
 	m.prompt = promptCommit
 	m.input.SetValue("pending summary")
 	for _, size := range [][2]int{{120, 40}, {30, 8}, {15, 1}, {120, 40}} {
@@ -473,8 +477,8 @@ func TestModel_StatusTextShowsBranchNotDuplicatedRepoName(t *testing.T) {
 	m3 := updated.(Model)
 
 	v := ansi.Strip(m3.View().Content)
-	if !strings.Contains(v, "myrepo (feature-x)") {
-		t.Fatalf("View must show 'myrepo (feature-x)'; got:\n%s", v)
+	if !strings.Contains(v, "myrepo → feature-x") {
+		t.Fatalf("View must show 'myrepo → feature-x'; got:\n%s", v)
 	}
 	if strings.Contains(v, "myrepo(myrepo)") {
 		t.Fatalf("View must not duplicate the repo name; got:\n%s", v)

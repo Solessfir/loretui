@@ -102,6 +102,10 @@ func TestConfirmationFitsTerminalWithContextualFooter(t *testing.T) {
 
 func TestInputPopupsUseBoundedTitledFrames(t *testing.T) {
 	for _, prompt := range []promptKind{promptCommit, promptNewBranch} {
+		wantHeight := 3
+		if prompt == promptCommit {
+			wantHeight = 13 // summary and description boxes
+		}
 		m := NewModel(&lore.FakeRunner{}, "repo", "/repo")
 		m.openCommitPrompt()
 		m.prompt = prompt
@@ -109,8 +113,9 @@ func TestInputPopupsUseBoundedTitledFrames(t *testing.T) {
 		m.input.CursorEnd()
 		for _, width := range []int{120, 40, 180} {
 			m.width, m.height = width, 40
+			m.resizeCommitBody()
 			got := m.renderPromptModal()
-			if lipgloss.Width(got) != min(80, width-2) || lipgloss.Height(got) != 3 || !strings.Contains(got, "TAIL") {
+			if lipgloss.Width(got) != min(80, width-2) || lipgloss.Height(got) != wantHeight || !strings.Contains(got, "TAIL") {
 				t.Fatalf("prompt %v at width %d lost its input or bounded frame: %q", prompt, width, got)
 			}
 		}
@@ -127,7 +132,7 @@ func TestCommitModalFitsResizeWithoutChangingText(t *testing.T) {
 		updated, _ := m.Update(tea.WindowSizeMsg{Width: width, Height: 24})
 		m = updated.(Model)
 		got := m.renderPromptModal()
-		if lipgloss.Width(got) > width || lipgloss.Height(got) != 3 {
+		if lipgloss.Width(got) > width || lipgloss.Height(got) > 24 {
 			t.Fatalf("commit modal after resizing to %d rendered %dx%d", width, lipgloss.Width(got), lipgloss.Height(got))
 		}
 		if m.input.Value() != value || !strings.Contains(got, "TAIL") {

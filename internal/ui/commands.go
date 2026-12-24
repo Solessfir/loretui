@@ -2,7 +2,9 @@ package ui
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -46,7 +48,14 @@ func loadDiffCmd(r lore.Runner, path string, lock lore.Lock, locked bool, reques
 		if err != nil {
 			return diffMsg{request: request, err: err}
 		}
-		return diffMsg{request: request, text: enrichFileDiffText(text, path, lock, locked)}
+		details := ""
+		if strings.TrimSpace(text) == lore.BinaryDiffMarker {
+			// Only extra detail: the diff itself already loaded.
+			if info, err := lore.GetFileInfo(r, path); err == nil {
+				details = "\n" + binaryDetails(info, lock, locked)
+			}
+		}
+		return diffMsg{request: request, text: enrichFileDiffText(text, path, lock, locked) + details}
 	}
 }
 
@@ -55,12 +64,16 @@ func loadDiffCmd(r lore.Runner, path string, lock lore.Lock, locked bool, reques
 // filename baked in) - for a locked binary file the diff text is otherwise
 // the only thing shown, so both are worth surfacing.
 func enrichFileDiffText(text, path string, lock lore.Lock, locked bool) string {
-	const binaryMarker = "Binary files differ"
+	const binaryMarker = lore.BinaryDiffMarker
 	if strings.Contains(text, binaryMarker) {
 		text = strings.ReplaceAll(text, binaryMarker, "Binary file "+path+" differs")
 	}
 	if locked {
-		text = "Locked by " + lock.Owner + "\n\n" + text
+		owner := lockOwnerName(lock.Holder())
+		if owner != "" {
+			owner = " by " + owner
+		}
+		text = "Locked" + owner + "\n\n" + text
 	}
 	return text
 }
@@ -84,23 +97,30 @@ func loadBranchLogCmd(r lore.Runner, branch string, request mainContentRequest) 
 	}
 }
 
-// loadRevisionPatchCmd fills the main panel with the selected revision's
-// full patch. Callers pass parent == "" for the root revision - it has no
-// parent to diff against, so this skips the call rather than guess.
-func loadRevisionPatchCmd(r lore.Runner, parent, revision string, request mainContentRequest) tea.Cmd {
-	return func() tea.Msg {
-		if parent == "" {
-			return diffMsg{request: request, text: "Initial revision - no parent to diff against.", raw: true}
-		}
-		text, err := lore.DiffRevision(r, parent, revision)
-		return diffMsg{request: request, text: text, err: err}
-	}
-}
-
-func loadLocksCmd(r lore.Runner, paths []string, requestID uint64) tea.Cmd {
+// loadLocksCmd also resolves lock owners to display names. known holds earlier
+// answers, empty ones included, so each owner is looked up once.
+func loadLocksCmd(r lore.Runner, paths []string, requestID uint64, known map[string]string) tea.Cmd {
 	return func() tea.Msg {
 		locks, err := lore.LockStatus(r, paths...)
-		return locksMsg{requestID: requestID, locks: locks, err: err}
+		names := map[string]string{}
+		var unknown []string
+		for _, lock := range locks {
+			_, isKnown := known[lock.Owner]
+			_, isListed := names[lock.Owner]
+			if !isKnown && !isListed && lock.Owner != "" && lock.Owner != lore.AnonymousOwner {
+				names[lock.Owner] = ""
+				unknown = append(unknown, lock.Owner)
+			}
+		}
+		if len(unknown) > 0 {
+			// Best-effort: the ID is shown without a name.
+			resolved, _ := lore.UserNames(r, unknown)
+			maps.Copy(names, resolved)
+		}
+		for i, lock := range locks {
+			locks[i].OwnerName = known[lock.Owner] + names[lock.Owner]
+		}
+		return locksMsg{requestID: requestID, locks: locks, ownerNames: names, err: err}
 	}
 }
 
@@ -113,13 +133,16 @@ type runRecorder struct {
 	commands []string
 }
 
+// oneLine keeps a multi-line commit message on its command's log line.
+var oneLine = strings.NewReplacer("\n\n", " ", "\n", " ")
+
 func (rr *runRecorder) Run(args ...string) (lore.Result, error) {
 	res, err := rr.inner.Run(args...)
 	display := args
 	if len(display) > 0 && display[0] == "--json" {
 		display = display[1:]
 	}
-	rr.commands = append(rr.commands, "lore "+strings.Join(display, " "))
+	rr.commands = append(rr.commands, "lore "+singleLineDisplay(oneLine.Replace(strings.Join(display, " "))))
 	return res, err
 }
 
@@ -132,7 +155,7 @@ func (rr *runRecorder) RunStream(onLine func(string), args ...string) (lore.Resu
 	if len(display) > 0 && display[0] == "--json" {
 		display = display[1:]
 	}
-	rr.commands = append(rr.commands, "lore "+strings.Join(display, " "))
+	rr.commands = append(rr.commands, "lore "+singleLineDisplay(oneLine.Replace(strings.Join(display, " "))))
 	if sr, ok := rr.inner.(lore.StreamRunner); ok {
 		return sr.RunStream(onLine, args...)
 	}
@@ -160,7 +183,7 @@ func lockToggleCmd(r lore.Runner, path string, locked bool) tea.Cmd {
 				// Match Lore's anonymous owner while identity lookup is unavailable.
 				owner := m.currentUserID
 				if owner == "" {
-					owner = "<unknown>"
+					owner = lore.AnonymousOwner
 				}
 				m.locks[path] = lore.Lock{Path: path, Owner: owner}
 			},
@@ -299,6 +322,29 @@ func editorCommand(absPath string) (*exec.Cmd, error) {
 	}
 	args := append(append([]string{}, fields[1:]...), absPath)
 	return exec.Command(fields[0], args...), nil
+}
+
+// openFileCmd opens absPath with the desktop's default application.
+func openFileCmd(absPath string) tea.Cmd {
+	return func() tea.Msg {
+		if !localFileExists(absPath) {
+			return openDoneMsg{err: errors.New("No local file to open")}
+		}
+		var cmd *exec.Cmd
+		switch runtime.GOOS {
+		case "windows":
+			cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", absPath)
+		case "darwin":
+			cmd = exec.Command("open", absPath)
+		default:
+			cmd = exec.Command("xdg-open", absPath)
+		}
+		if err := cmd.Start(); err != nil {
+			return openDoneMsg{err: fmt.Errorf("opening %s: %w", filepath.Base(absPath), err)}
+		}
+		go cmd.Wait()
+		return openDoneMsg{}
+	}
 }
 
 func editFileCmd(absPath string, activityID uint64) tea.Cmd {

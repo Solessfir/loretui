@@ -15,12 +15,8 @@ import (
 //	╭───[1]─Files────────────────────────────╮
 //
 // instead of rendering "Files" as the first interior content row. Border
-// colors come from the focused/unfocused panel styles; the injected top
-// line is recolored to keep the "frame" appearance consistent.
-var (
-	borderFocused   = lipgloss.Color("4")
-	borderUnfocused = lipgloss.Color("#44464f")
-)
+// colors come from the theme; the injected top line is recolored to keep the
+// "frame" appearance consistent.
 
 // injectTitle replaces the top border of a rendered rounded box with a
 // lazygit-style titled top border. num may be "" (no [N] prefix).

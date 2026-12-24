@@ -1,13 +1,16 @@
 package ui
 
 import (
+	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/list"
+	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/solessfir/loretui/internal/lore"
 )
@@ -29,6 +32,7 @@ type Model struct {
 	showRemoteBranches bool // for the Branches panel tab (Local vs Remotes)
 
 	activities             map[uint64]string
+	activityStarted        map[uint64]time.Time
 	nextActivityID         uint64
 	activityFrame          int
 	activityTickPending    bool
@@ -54,10 +58,14 @@ type Model struct {
 	// (focusDiff), where m.focus alone no longer says which kind of content
 	// (diff/log/patch) is currently loaded.
 	mainContentSource focusPanel
+	shownContent      mainContentRequest // source and target on screen, without an id
+	statusInfoLoaded  bool
 
 	focus                  focusPanel
 	prompt                 promptKind
 	input                  textinput.Model
+	body                   textarea.Model // commit description
+	bodyFocused            bool
 	discardCursor          int
 	pendingDiscardPath     string
 	pendingDiscardPaths    []string
@@ -77,6 +85,12 @@ type Model struct {
 	helpCursor             int // index into helpRows of the selected row (never a section header)
 	helpWidth, helpHeight  int // popup content size
 
+	configPath string // shown on the Status page
+
+	undos      []*discardUndo // discards that z can undo, newest last
+	discarding int            // discards and undos in flight
+	quitting   bool           // quit as soon as they finish
+
 	// pendingFileOps guards optimistic-UI re-entrancy: "stage:"+path or
 	// "lock:"+path while that path's background lore command is still in
 	// flight. A second toggle on the same path while one is pending is a
@@ -92,14 +106,12 @@ type Model struct {
 
 	width, height int
 
-	// Panel content dimensions computed by resize(), reused by View(). Each
-	// *Height is the interior budget (after borders) for that panel.
-	// The command log lives in its own fixed-height panel under Diff only.
-	panelWidth     int
-	filesHeight    int
-	branchesHeight int
-	historyHeight  int
-	diffHeight     int
+	panelWidth int // interior width of the side panels
+	screenMode int
+	hideLog    bool
+	ownerNames map[string]string // display names of lock owners by user ID
+
+	authorWidth int // widest author in History, for its column in wide panels
 
 	// *ScrollOverride is the Files/Branches/History scroll window's top row,
 	// set by mouse-wheel scrolling so the view can pan independently of the
@@ -110,8 +122,6 @@ type Model struct {
 	branchesScrollOverride int
 	historyScrollOverride  int
 }
-
-var selectedBg = lipgloss.Color("#292a2e")
 
 // newListDelegate returns a list.ItemDelegate for a list's selected row.
 // Only the panel that's actually focused gets the strong background fill;
@@ -159,11 +169,15 @@ func (m Model) paneFocused(panel focusPanel) bool {
 	return m.focus == panel && m.prompt == promptNone && !m.showHelp
 }
 
+func (m Model) titleDelegate(panel focusPanel) compactTitleDelegate {
+	return compactTitleDelegate{focused: m.paneFocused(panel), width: m.panelWidth, authorWidth: m.authorWidth}
+}
+
 // Lists retain their cursor while dialogs temporarily take focus.
 func (m *Model) syncFocusDelegates() {
 	m.files.SetDelegate(fileDelegate{focused: m.paneFocused(focusFiles)})
-	m.branches.SetDelegate(compactTitleDelegate{focused: m.paneFocused(focusBranches), width: m.panelWidth})
-	m.history.SetDelegate(compactTitleDelegate{focused: m.paneFocused(focusHistory), width: m.panelWidth})
+	m.branches.SetDelegate(m.titleDelegate(focusBranches))
+	m.history.SetDelegate(m.titleDelegate(focusHistory))
 
 	// Re-assert no chrome so "X of Y" count text never appears in bottom right of panels
 	m.files.SetShowStatusBar(false)
@@ -192,69 +206,6 @@ func rowClickTarget(cursor, total, perPage, scrollOverride, relY int) (int, bool
 	return start + relY, true
 }
 
-// mouseLayout is the pixel geometry of every hit-testable panel for the
-// current frame, shared by handleMouseClick and handleMouseWheel so they
-// can never disagree about where a panel actually is on screen.
-type mouseLayout struct {
-	effFilesH, effBranchesH, effHistoryH, effDiffH int
-	leftW                                          int
-	statusH, filesH, branchesH, historyH, diffH    int
-	mainH                                          int
-	filesBoxTop, branchesBoxTop, historyBoxTop     int
-	diffBoxLeft, diffBoxTop, diffAreaEnd           int
-}
-
-// computeMouseLayout mirrors View()'s own panel sizing (distributeSpace over
-// the footer-shrink-adjusted "extra" area) so hit-testing matches what's
-// actually on screen this frame - see resize()/View() for the canonical
-// layout this is kept in sync with.
-func (m Model) computeMouseLayout() mouseLayout {
-	footerStr := m.currentFooter()
-	footerLineCount := 0
-	if footerStr != "" {
-		footerLineCount = strings.Count(footerStr, "\n") + 1
-	}
-	actualBottom := footerLineCount + 1
-	reservedBottom := footerHeight + keybindBarHeight
-	extra := reservedBottom - actualBottom
-	if extra < 0 {
-		extra = 0
-	}
-
-	bodyHeight := max(0, m.height-footerHeight-keybindBarHeight)
-
-	mainAvail := bodyHeight + extra
-	leftOuters := distributeSpace([]layoutBox{
-		{Size: statusPanelHeight},
-		{Weight: 1},
-		{Weight: 1},
-		{Weight: 1},
-	}, mainAvail)
-
-	var l mouseLayout
-	l.effFilesH = max(0, leftOuters[1]-borderHeight)
-	l.effBranchesH = max(0, leftOuters[2]-borderHeight)
-	l.effHistoryH = max(0, leftOuters[3]-borderHeight)
-	l.effDiffH = m.diffHeight + extra
-
-	l.leftW = m.panelWidth + borderWidth
-	l.statusH = statusPanelHeight
-	l.filesH = l.effFilesH + borderHeight
-	l.branchesH = l.effBranchesH + borderHeight
-	l.historyH = l.effHistoryH + borderHeight
-	l.diffH = l.effDiffH + borderHeight
-	l.mainH = l.statusH + l.filesH + l.branchesH + l.historyH
-
-	l.filesBoxTop = l.statusH
-	l.branchesBoxTop = l.filesBoxTop + l.filesH
-	l.historyBoxTop = l.branchesBoxTop + l.branchesH
-
-	l.diffBoxLeft = l.leftW
-	l.diffBoxTop = 0
-	l.diffAreaEnd = l.diffBoxTop + l.diffH
-	return l
-}
-
 // handleMouseWheel pans whichever panel the mouse is hovering over -
 // Files/Branches/History move their scroll window (the *ScrollOverride
 // fields) without touching the selected row, Diff forwards to its own
@@ -273,7 +224,7 @@ func (m Model) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 
 	l := m.computeMouseLayout()
 	x, y := msg.X, msg.Y
-	if y >= l.mainH && x < l.leftW {
+	if y >= l.mainH {
 		return m, nil // footer / keybind area
 	}
 
@@ -353,8 +304,8 @@ func (m Model) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) {
 	filesH, branchesH, historyH, diffH := l.filesH, l.branchesH, l.historyH, l.diffH
 	mainH := l.mainH
 
-	if y >= mainH {
-		return m, nil // footer / keybind area
+	if y >= mainH || x >= leftW+l.rightW {
+		return m, nil // footer / keybind area, or the slack column
 	}
 
 	// Left column panels
@@ -439,9 +390,7 @@ func (m Model) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) {
 	}
 
 	if newFocus != m.focus {
-		m.focus = newFocus
-		m.syncFocusDelegates()
-		(&m).recomputePanelHeights()
+		(&m).setFocus(newFocus)
 	}
 
 	if mcmd := (&m).ensureMainContent(); mcmd != nil {
@@ -482,6 +431,9 @@ func (m *Model) logResult(msg actionDoneMsg) {
 		return
 	}
 	m.log.AppendAction(msg.label, msg.commands, msg.err)
+	if msg.note != "" {
+		m.log.AddNote(msg.note)
+	}
 }
 
 // setPendingFileOp marks (or clears) a "stage:"/"lock:" + path key as
@@ -560,7 +512,7 @@ func (m *Model) setFileLockedByPath(path string, locked bool) tea.Cmd {
 		if !ok || fi.isDir || fi.change.Path != path {
 			continue
 		}
-		fi.locked = locked
+		fi.locked, fi.lockedByMe = locked, locked
 		items[i] = fi
 		changed = true
 	}
@@ -685,15 +637,6 @@ func (m *Model) setDirStagedByPrefix(dirPath string, from, to bool) tea.Cmd {
 // `unstage` on a directory path recurse over already-dirty files under it
 // without needing --scan, so one call covers the whole subtree; "." stands
 // in for the repo root since lore has no path for the synthetic "/" row.
-// openCommitPrompt opens the commit-message input (see renderCommitModal).
-func (m *Model) openCommitPrompt() {
-	m.prompt = promptCommit
-	m.input = textinput.New()
-	m.input.Prompt = ""
-	m.input.SetWidth(60)
-	m.input.Focus()
-}
-
 func (m *Model) toggleDirStage(dirPath string) tea.Cmd {
 	hasUnstaged, hasStaged := m.dirStageCounts(dirPath)
 	if !hasUnstaged && !hasStaged {
@@ -753,7 +696,10 @@ func NewModel(r lore.Runner, repoName, repoRoot string) Model {
 		history:  newPanelList(compactTitleDelegate{focused: false, width: 0}),
 		diff:     newDiffModel(0, 0),
 		log:      newCommandLogModel(20),
+		body:     newCommitBody(),
 		focus:    focusFiles,
+
+		mainContentSource: focusFiles,
 
 		filesScrollOverride:    -1,
 		branchesScrollOverride: -1,
@@ -770,6 +716,9 @@ func NewModel(r lore.Runner, repoName, repoRoot string) Model {
 
 	return m
 }
+
+// SetConfigPath records where the config file lives, for the Status page.
+func (m *Model) SetConfigPath(path string) { m.configPath = path }
 
 func (m Model) Init() tea.Cmd {
 	return tea.Batch(
@@ -789,116 +738,14 @@ func (m *Model) refreshCmd() tea.Cmd {
 	)
 }
 
-// footerHeight is the number of terminal rows reserved for the prompt /
-// error line (directly above the global keybinding bar). The command log
-// now lives in its own panel under the Diff (see commandLogPanelHeight).
-// Used by resize() + View() for growing panels when this area is short.
-const footerHeight = 3
-
-// keybindBarHeight is the single always-visible row at the very bottom of
-// the screen showing the global keybinding legend.
-const keybindBarHeight = 1
-
-// statusPanelHeight is the outer height (incl. top+bottom borders) of the
-// compact status panel. With titled borders the title lives in the top
-// border line itself (like lazygit), so only 1 content row is needed inside.
-const statusPanelHeight = 3
-
-// borderWidth/borderHeight are the space every bordered panel's lipgloss
-// rounded border consumes. resize() uses them to size each panel's inner
-// content; View() reuses borderWidth to size the Status panel, which has
-// no bubbles widget of its own to size it automatically.
-const (
-	borderWidth  = 2
-	borderHeight = 2
-)
-
-// commandLogPanelHeight is the full outer height (incl. borders) of the
-// command log panel placed directly below the Diff on the right side only.
-const commandLogPanelHeight = 10
-
-func (m Model) commandLogHeight() int {
-	if m.height < 40 {
-		return 1 + borderHeight
-	}
-	return commandLogPanelHeight
-}
-
-// resize propagates the terminal size to every sub-widget: a Status panel
-// plus stacked lists on the left (Files/Branches/History), the diff
-// viewport + command log panel below it on the right, plus the prompt/error
-// footer and global keybinding bar. Sizes go through distributeSpace (see
-// boxlayout.go), not plain division, so the panels always sum to exactly
-// the space available.
+// resize applies a new terminal size.
 func (m *Model) resize() {
-	// Reserve 1 column of slack instead of filling the terminal to its
-	// exact last column - at an exact fit, a single-column mismatch
-	// anywhere (terminal wrap quirks, a glyph rendering one column wider
-	// than lipgloss counts it) cascades a visual shift through every panel below it.
-	usableWidth := max(0, m.width-1)
-	widths := distributeSpace([]layoutBox{{Weight: 1}, {Weight: 2}}, usableWidth)
-	leftWidth := widths[0]
-	rightWidth := widths[1]
-
-	m.panelWidth = max(0, leftWidth-borderWidth)
-	m.recomputePanelHeights()
-
-	diffInnerW := max(0, rightWidth-borderWidth)
-	m.diff.vp.SetWidth(diffInnerW)
+	m.resizeCommitBody()
 	m.syncPanelSizes()
-
-	// Branches/History's selected-row width is baked into their delegate
-	// (see newListDelegate) rather than read live, so it has to be rebuilt
-	// whenever panelWidth changes here, not just on focus changes.
 	m.syncFocusDelegates()
-
 	if m.showHelp {
 		m.resizeHelp()
 	}
-}
-
-// recomputePanelHeights calculates the base inner heights for all panels
-// using distributeSpace, weighted evenly. This must be called on focus
-// changes (in addition to resize) so that m.*Height bases are up to date for
-// View() eff growth and mouse hit testing.
-func (m *Model) recomputePanelHeights() {
-	bodyHeight := max(0, m.height-footerHeight-keybindBarHeight)
-
-	heights := distributeSpace([]layoutBox{
-		{Size: statusPanelHeight}, // Status
-		{Weight: 1},               // Files
-		{Weight: 1},               // Branches
-		{Weight: 1},               // History
-	}, bodyHeight)
-
-	m.filesHeight = max(0, heights[1]-borderHeight)
-	m.branchesHeight = max(0, heights[2]-borderHeight)
-	m.historyHeight = max(0, heights[3]-borderHeight)
-
-	// Compact terminals leave one command log row so the main panel has room.
-	cmdLogOuter := m.commandLogHeight()
-	diffOuter := max(0, bodyHeight-cmdLogOuter)
-	m.diffHeight = max(0, diffOuter-borderHeight)
-}
-
-func (m *Model) syncPanelSizes() {
-	if m.width == 0 {
-		return
-	}
-	l := m.computeMouseLayout()
-	for _, panel := range []struct {
-		items  *list.Model
-		height int
-	}{
-		{items: &m.files, height: l.effFilesH},
-		{items: &m.branches, height: l.effBranchesH},
-		{items: &m.history, height: l.effHistoryH},
-	} {
-		panel.items.SetShowFilter(panel.items.SettingFilter())
-		panel.items.SetSize(m.panelWidth, max(0, panel.height))
-	}
-	m.diff.vp.SetHeight(max(0, l.effDiffH))
-	m.diff.vp.SetYOffset(m.diff.vp.YOffset())
 }
 
 // rebuildFileItems recomputes the Files list's items (including lock/
@@ -930,6 +777,8 @@ func (m *Model) rebuildHistoryItems() tea.Cmd {
 // the selected file, Branches shows "Log", History shows "Patch".
 func (m Model) mainPanelTitle() string {
 	switch m.mainContentSource {
+	case focusStatus:
+		return "Status"
 	case focusBranches:
 		return "Log"
 	case focusHistory:
@@ -1051,14 +900,20 @@ func (m *Model) clearMainContentSelection(source focusPanel) {
 func (m *Model) ensureMainContent() tea.Cmd {
 	// Each source remembers its selection, but they all share one content buffer.
 	sourceChanged := m.mainContentSource != m.focus
-	// Status/Command Log have no main-panel content of their own (matches
-	// lazygit - they're not contexts that drive the main view), so
-	// focusing either must not overwrite what mainPanelTitle/the diff
-	// panel still shows.
-	if m.focus != focusDiff && m.focus != focusStatus && m.focus != focusCommandLog {
+	// The command log has no main-panel content of its own, so focusing it must
+	// not overwrite what the main panel still shows.
+	if m.focus != focusDiff && m.focus != focusCommandLog {
 		m.mainContentSource = m.focus
 	}
 	switch m.focus {
+	case focusStatus:
+		if !sourceChanged && m.statusInfoLoaded {
+			return nil
+		}
+		m.statusInfoLoaded = true
+		request := m.beginMainContentRequest(focusStatus, "")
+		return m.activityCmd("Loading server info", loadStatusInfoCmd(m.runner, m.status, m.repoRoot, m.currentUserID, m.configPath, request))
+
 	case focusFiles:
 		item, ok := m.files.SelectedItem().(fileItem)
 		if !ok {
@@ -1066,10 +921,18 @@ func (m *Model) ensureMainContent() tea.Cmd {
 			return nil
 		}
 		if item.isDir {
-			// Selecting a directory clears the main panel instead of leaving
-			// the last-selected file's diff stuck on screen.
-			m.clearMainContentSelection(focusFiles)
-			return nil
+			target := item.path + "/" // a trailing slash tells it from a file of the same name
+			if !sourceChanged && target == m.currentDiffPath {
+				return nil
+			}
+			paths := m.changedFilesUnder(item.path)
+			if len(paths) == 0 {
+				m.clearMainContentSelection(focusFiles)
+				return nil
+			}
+			m.currentDiffPath = target
+			request := m.beginMainContentRequest(focusFiles, target)
+			return m.activityCmd("Loading diff", loadFolderDiffCmd(m.runner, paths, request))
 		}
 		if !sourceChanged && item.change.Path == m.currentDiffPath {
 			return nil
@@ -1102,16 +965,8 @@ func (m *Model) ensureMainContent() tea.Cmd {
 			return nil
 		}
 		m.currentPatchRev = item.revision.Hash
-		parent := item.revision.Parent
-		if lore.IsZeroHash(parent) {
-			parent = ""
-		}
 		request := m.beginMainContentRequest(focusHistory, item.revision.Hash)
-		cmd := loadRevisionPatchCmd(m.runner, parent, item.revision.Hash, request)
-		if parent == "" {
-			return cmd
-		}
-		return m.activityCmd("Loading revision patch", cmd)
+		return m.activityCmd("Loading revision patch", loadRevisionPatchCmd(m.runner, item.revision, request))
 	}
 	return nil
 }
@@ -1154,6 +1009,7 @@ func (m Model) Update(msg tea.Msg) (updated tea.Model, cmd tea.Cmd) {
 		_, progress := push.inner.(pushLineMsg)
 		if !streamed || !progress {
 			delete(m.activities, result.id)
+			delete(m.activityStarted, result.id)
 		}
 	}
 	switch msg := msg.(type) {
@@ -1179,6 +1035,10 @@ func (m Model) Update(msg tea.Msg) (updated tea.Model, cmd tea.Cmd) {
 			m.activities = map[uint64]string{}
 		}
 		m.activities[msg.id] = msg.name
+		if m.activityStarted == nil {
+			m.activityStarted = map[uint64]time.Time{}
+		}
+		m.activityStarted[msg.id] = time.Now()
 		return m, msg.cmd
 
 	case activityTickMsg:
@@ -1223,9 +1083,7 @@ func (m Model) Update(msg tea.Msg) (updated tea.Model, cmd tea.Cmd) {
 			m.helpInput.Focus()
 			return m.updateHelpInput(msg)
 		case m.prompt == promptCommit || m.prompt == promptNewBranch:
-			var cmd tea.Cmd
-			m.input, cmd = m.input.Update(msg)
-			return m, cmd
+			return m, (&m).updatePromptInput(msg)
 		case m.prompt == promptNone && m.focusedListIsFiltering():
 			lst := m.panelList(m.focus)
 			lst.FilterInput.SetValue(lst.FilterValue())
@@ -1236,7 +1094,7 @@ func (m Model) Update(msg tea.Msg) (updated tea.Model, cmd tea.Cmd) {
 	case tea.KeyPressMsg:
 		if m.width > 0 && !m.layoutFits() {
 			if msg.String() == "q" || msg.String() == "ctrl+c" {
-				return m, tea.Quit
+				return m, (&m).quit()
 			}
 			return m, nil
 		}
@@ -1270,11 +1128,12 @@ func (m Model) Update(msg tea.Msg) (updated tea.Model, cmd tea.Cmd) {
 		// Force a diff refresh for the current selection because the
 		// working tree (or staged state) may have changed.
 		m.currentDiffPath = ""
+		m.statusInfoLoaded = false
 		setCmd := (&m).rebuildFileItems()
 		diffCmd := (&m).ensureMainContent()
 		m.lockRequestID++
 		paths := changedFilePaths(msg.status)
-		lockCmd := loadLocksCmd(m.runner, paths, m.lockRequestID)
+		lockCmd := loadLocksCmd(m.runner, paths, m.lockRequestID, m.ownerNames)
 		if len(paths) > 0 {
 			lockCmd = m.activityCmd("Loading locks", lockCmd)
 		}
@@ -1283,6 +1142,15 @@ func (m Model) Update(msg tea.Msg) (updated tea.Model, cmd tea.Cmd) {
 		// correct even when status lands after history already rendered.
 		historyCmd := (&m).rebuildHistoryItems()
 		return m, tea.Batch(setCmd, diffCmd, lockCmd, historyCmd)
+
+	case QuitMsg:
+		return m, (&m).quit()
+
+	case openDoneMsg:
+		if msg.err != nil {
+			m.err = msg.err
+		}
+		return m, nil
 
 	case branchesMsg:
 		if msg.generation != m.refreshGeneration {
@@ -1313,10 +1181,20 @@ func (m Model) Update(msg tea.Msg) (updated tea.Model, cmd tea.Cmd) {
 			return m, nil
 		}
 		m.revisions = msg.revisions
+		m.authorWidth = 0
+		for _, revision := range msg.revisions {
+			m.authorWidth = max(m.authorWidth, min(maxAuthorWidth, ansi.StringWidth(authorName(revision.Author))))
+		}
 		cmd := (&m).rebuildHistoryItems()
 		return m, tea.Batch(cmd, (&m).ensureMainContent())
 
 	case locksMsg:
+		if len(msg.ownerNames) > 0 {
+			// A copy, because a running lookup may still be reading the old one.
+			names := maps.Clone(msg.ownerNames)
+			maps.Copy(names, m.ownerNames)
+			m.ownerNames = names
+		}
 		if msg.requestID != m.lockRequestID {
 			return m, nil
 		}
@@ -1340,7 +1218,8 @@ func (m Model) Update(msg tea.Msg) (updated tea.Model, cmd tea.Cmd) {
 			return m, nil
 		}
 		m.currentUserID = msg.id
-		return m, (&m).rebuildFileItems()
+		m.statusInfoLoaded = false // it shows the user
+		return m, tea.Batch((&m).rebuildFileItems(), (&m).ensureMainContent())
 
 	case diffMsg:
 		if msg.request.id != m.mainContentRequestID {
@@ -1369,7 +1248,12 @@ func (m Model) Update(msg tea.Msg) (updated tea.Model, cmd tea.Cmd) {
 		if msg.raw {
 			m.diff.SetContentRaw(msg.text)
 		} else {
-			m.diff.SetContent(msg.text)
+			m.diff.SetPatch(msg.header, msg.text)
+		}
+		// A refresh of the same content keeps its scroll position.
+		if shown := (mainContentRequest{source: msg.request.source, target: msg.request.target}); shown != m.shownContent {
+			m.shownContent = shown
+			m.diff.vp.GotoTop()
 		}
 		return m, nil
 
@@ -1388,6 +1272,15 @@ func (m Model) Update(msg tea.Msg) (updated tea.Model, cmd tea.Cmd) {
 		return m, nil
 
 	case actionDoneMsg:
+		if msg.discard {
+			m.discarding--
+			if msg.undo != nil {
+				m.undos = append(m.undos[:len(m.undos):len(m.undos)], msg.undo)
+			}
+			if m.quitting && m.discarding == 0 {
+				return m, tea.Quit
+			}
+		}
 		if strings.HasPrefix(msg.opKey, "lock:") {
 			m.lockRequestID++
 		}

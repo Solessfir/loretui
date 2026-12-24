@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -51,6 +52,27 @@ func (m Model) activityName() string {
 	for id, activeName := range m.activities {
 		if id > newest {
 			newest, name = id, activeName
+		}
+	}
+	return name
+}
+
+// activityDelay keeps quick background work, such as loading a diff, from
+// flashing an indicator that shifts the keybinding bar.
+const activityDelay = 300 * time.Millisecond
+
+func quickActivity(name string) bool {
+	return strings.HasPrefix(name, "Loading") || name == "Staging" || name == "Unstaging" || name == "Updating lock"
+}
+
+// visibleActivityName is the newest activity worth showing. The tick redraws
+// once a slow one is due.
+func (m Model) visibleActivityName() string {
+	var newest uint64
+	name := ""
+	for id, active := range m.activities {
+		if id > newest && (!quickActivity(active) || time.Since(m.activityStarted[id]) >= activityDelay) {
+			newest, name = id, active
 		}
 	}
 	return name

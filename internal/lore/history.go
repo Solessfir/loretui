@@ -11,6 +11,7 @@ type Revision struct {
 	Message string
 	Hash    string
 	Author  string
+	Created int64  // epoch milliseconds, 0 when unknown
 	Parent  string // direct parent's hash; zero-filled hash string when this is the root revision
 }
 
@@ -95,6 +96,9 @@ func ParseHistory(output string) ([]Revision, error) {
 					return nil, fmt.Errorf("parsing metadata message value: %w", err)
 				}
 				current.Message = message
+			case "timestamp":
+				// The date is only decoration, so an unexpected value is not an error.
+				_ = json.Unmarshal(data.Value.Data, &current.Created)
 			case "created-by", "committed-by":
 				var author string
 				if err := json.Unmarshal(data.Value.Data, &author); err != nil {

@@ -199,7 +199,7 @@ func TestFilteredHelpKeepsSectionsPaddingAndBottomInput(t *testing.T) {
 	if !strings.Contains(ansi.Strip(strings.Split(initial, "\n")[0]), "──(Type to filter)") {
 		t.Fatal("unfiltered help did not show its filter hint")
 	}
-	m = typeHelp(m, "discard")
+	m = typeHelp(m, "discard changes")
 	if len(m.helpRows) != 3 || !m.helpRows[0].section || m.helpRows[0].key != "Local" || m.helpCursor != 1 {
 		t.Fatal("filtered help did not keep the matching section and select its first binding")
 	}
@@ -215,8 +215,8 @@ func TestFilteredHelpKeepsSectionsPaddingAndBottomInput(t *testing.T) {
 		t.Fatal("filtered help showed missing or unmatched sections")
 	}
 	if !strings.Contains(lines[len(lines)-3], "├"+strings.Repeat("─", m.helpWidth)+"┤") ||
-		!strings.Contains(lines[len(lines)-2], m.helpInput.Prompt+"discard") ||
-		strings.Contains(lines[0], "discard") || !strings.Contains(lines[len(lines)-1], "1 of 2") {
+		!strings.Contains(lines[len(lines)-2], m.helpInput.Prompt+"discard changes") ||
+		strings.Contains(lines[0], "discard changes") || !strings.Contains(lines[len(lines)-1], "1 of 2") {
 		t.Fatal("filter input, divider, or binding count did not match the help layout")
 	}
 	if strings.Trim(lines[len(lines)-4], "│ ") != "" {

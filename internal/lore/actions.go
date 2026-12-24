@@ -173,17 +173,37 @@ func HistoryForBranch(r Runner, branch string, length int) ([]Revision, error) {
 // unified-diff text `lore diff` prints without --json, just delivered
 // through a JSON envelope instead of raw stdout mixed with pager/log noise.
 type fileDiffData struct {
-	Path  string `json:"path"`
-	Patch string `json:"patch"`
+	Path   string `json:"path"`
+	Patch  string `json:"patch"`
+	Action string `json:"action"`
 }
 
-// parseFileDiffPatches collects every fileDiff event's patch text, in order.
-func parseFileDiffPatches(output string) ([]string, error) {
+// BinaryDiffMarker is the whole patch lore prints for a binary file.
+const BinaryDiffMarker = "Binary files differ"
+
+// named adds the file's name to a binary marker, which has none of its own and
+// so says nothing once several patches are joined.
+func (d fileDiffData) named() string {
+	if strings.TrimSpace(d.Patch) != BinaryDiffMarker {
+		return d.Patch
+	}
+	verb := " differs"
+	switch d.Action {
+	case "add":
+		verb = " added"
+	case "delete":
+		verb = " deleted"
+	}
+	return "Binary file " + d.Path + verb + "\n"
+}
+
+// parseFileDiffs collects every fileDiff event, in order.
+func parseFileDiffs(output string) ([]fileDiffData, error) {
 	events, err := parseEvents(output)
 	if err != nil {
 		return nil, err
 	}
-	var patches []string
+	var patches []fileDiffData
 	for _, e := range events {
 		if e.TagName != "fileDiff" {
 			continue
@@ -192,7 +212,7 @@ func parseFileDiffPatches(output string) ([]string, error) {
 		if err := json.Unmarshal(e.Data, &data); err != nil {
 			return nil, fmt.Errorf("parsing fileDiff event: %w", err)
 		}
-		patches = append(patches, data.Patch)
+		patches = append(patches, data)
 	}
 	return patches, nil
 }
@@ -202,14 +222,39 @@ func Diff(r Runner, path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	patches, err := parseFileDiffPatches(res.Stdout)
+	patches, err := parseFileDiffs(res.Stdout)
 	if err != nil {
 		return "", fmt.Errorf("lore diff %s: %w", path, err)
 	}
 	if len(patches) == 0 {
 		return "", nil // no fileDiff event: nothing changed
 	}
-	return patches[0], nil
+	return patches[0].Patch, nil
+}
+
+func joinPatches(patches []fileDiffData) string {
+	var b strings.Builder
+	for _, patch := range patches {
+		b.WriteString(patch.named())
+	}
+	return b.String()
+}
+
+// DiffPaths returns the combined working tree patch of several files.
+func DiffPaths(r Runner, paths []string) (string, error) {
+	var all []fileDiffData
+	for _, batch := range pathArgumentBatches([]string{"diff", "--"}, paths) {
+		res, err := runChecked(r, append([]string{"diff", "--"}, batch...)...)
+		if err != nil {
+			return "", err
+		}
+		patches, err := parseFileDiffs(res.Stdout)
+		if err != nil {
+			return "", fmt.Errorf("lore diff: %w", err)
+		}
+		all = append(all, patches...)
+	}
+	return joinPatches(all), nil
 }
 
 // DiffRevision returns the combined patch for every file that changed
@@ -223,15 +268,27 @@ func DiffRevision(r Runner, source, target string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	patches, err := parseFileDiffPatches(res.Stdout)
+	patches, err := parseFileDiffs(res.Stdout)
 	if err != nil {
 		return "", fmt.Errorf("lore diff --source %s --target %s: %w", source, target, err)
 	}
-	return strings.Join(patches, ""), nil
+	return joinPatches(patches), nil
 }
 
 func Stage(r Runner, paths ...string) (Result, error) {
 	return runChecked(r, append([]string{"stage", "--"}, paths...)...)
+}
+
+// StageAll stages any number of paths, split into as many commands as needed.
+func StageAll(r Runner, paths []string) (Result, error) {
+	var result Result
+	for _, batch := range pathArgumentBatches([]string{"stage", "--"}, paths) {
+		var err error
+		if result, err = Stage(r, batch...); err != nil {
+			return result, err
+		}
+	}
+	return result, nil
 }
 
 func Unstage(r Runner, paths ...string) (Result, error) {

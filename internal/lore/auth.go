@@ -24,6 +24,9 @@ type repositoryConfigGetData struct {
 // reports for a server without authentication.
 const errorCodeNotSupported = 9
 
+// AnonymousOwner is who holds locks on a server without accounts.
+const AnonymousOwner = "<unknown>"
+
 // CurrentUserID returns the identifier lock status reports as a lock's
 // Owner (lock.go's Lock.Owner - "Identifier of the user that holds the
 // lock" per LoreLockFileStatusEventData), so it's directly comparable
@@ -54,7 +57,7 @@ func authInfoUserID(r Runner, identity string) (string, error) {
 			// The exact wording differs between Lore releases.
 			if completeErr == nil && complete.Status == errorCodeNotSupported && complete.Error.ErrorCode == errorCodeNotSupported &&
 				strings.Contains(complete.Error.Message, "authentication") {
-				return "<unknown>", nil
+				return AnonymousOwner, nil
 			}
 		}
 		return "", err
@@ -96,4 +99,24 @@ func configIdentity(r Runner) (string, error) {
 		return data.Value, nil
 	}
 	return "", nil
+}
+
+// UserNames resolves user IDs, such as lock owners, to display names. IDs the
+// server does not know are left out.
+func UserNames(r Runner, ids []string) (map[string]string, error) {
+	args := []string{"auth", "info"}
+	if identity, err := configIdentity(r); err == nil && identity != "" {
+		args = append(args, "--identity="+identity)
+	}
+	users, err := decodeEvents[authUserInfoData](r, "authUserInfo", append(append(args, "--"), ids...)...)
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]string{}
+	for _, user := range users {
+		if user.Name != "" {
+			names[user.ID] = user.Name
+		}
+	}
+	return names, nil
 }

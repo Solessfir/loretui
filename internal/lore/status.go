@@ -33,6 +33,13 @@ type Status struct {
 	// identical to "never pushed" and wrongly mark everything unpushed.
 	RemoteRevisionNumber uint64
 	HasRemoteInfo        bool
+
+	// Pushed reports whether the branch exists on the remote, so "nothing ahead
+	// or behind" can be told apart from "never pushed".
+	Pushed bool
+
+	Revision       string
+	RevisionNumber uint64
 }
 
 // repositoryStatusRevisionData mirrors LoreRepositoryStatusRevisionEventData
@@ -43,6 +50,8 @@ type Status struct {
 type repositoryStatusRevisionData struct {
 	Repository           string `json:"repository"`
 	BranchName           string `json:"branchName"`
+	Revision             string `json:"revision"`
+	RevisionNumber       uint64 `json:"revisionNumber"`
 	RevisionLocalNumber  uint64 `json:"revisionLocalNumber"`
 	RevisionRemoteNumber uint64 `json:"revisionRemoteNumber"`
 	IsLocalAhead         int    `json:"isLocalAhead"`
@@ -84,10 +93,13 @@ func ParseStatus(output string) (Status, error) {
 			}
 			s.Repository = data.Repository
 			s.Branch = data.BranchName
+			s.Revision = data.Revision
+			s.RevisionNumber = data.RevisionNumber
 			if data.RemoteAvailable != 0 && data.RemoteAuthorized != 0 {
 				s.HasRemoteInfo = true
 				s.RemoteRevisionNumber = data.RevisionRemoteNumber
-				if data.RemoteBranchExist != 0 {
+				s.Pushed = data.RemoteBranchExist != 0
+				if s.Pushed {
 					if data.IsLocalAhead != 0 && data.RevisionLocalNumber > data.RevisionRemoteNumber {
 						s.AheadCount = int(data.RevisionLocalNumber - data.RevisionRemoteNumber)
 					}

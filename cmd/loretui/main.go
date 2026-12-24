@@ -3,13 +3,17 @@ package main
 import (
 	"bufio"
 	"fmt"
+	"image/color"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/solessfir/loretui/internal/config"
 	"github.com/solessfir/loretui/internal/lore"
@@ -28,7 +32,8 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("resolving config dir: %w", err)
 	}
-	cfg, err := config.Load(filepath.Join(configDir, "loretui"))
+	configDir = filepath.Join(configDir, "loretui")
+	cfg, err := config.Load(configDir)
 	if err != nil {
 		return err
 	}
@@ -60,11 +65,42 @@ func run() error {
 	runner := lore.NewExecRunner(binPath, repoRoot)
 	defer runner.Shutdown()
 	ui.SetNerdFontIcons(cfg.NerdFontIcons)
+	ui.SetTheme(themePalette(cfg.Theme))
 	model := ui.NewModel(runner, filepath.Base(repoRoot), repoRoot)
+	model.SetConfigPath(config.Path(configDir))
 
 	program := tea.NewProgram(model)
-	_, err = program.Run()
+	// Closing the terminal window sends SIGHUP, which would kill the process
+	// halfway through a discard and before its undo copies are deleted.
+	hangup := make(chan os.Signal, 1)
+	signal.Notify(hangup, syscall.SIGHUP)
+	go func() {
+		<-hangup
+		program.Send(ui.QuitMsg{})
+	}()
+	final, err := program.Run()
+	if model, ok := final.(ui.Model); ok {
+		model.Cleanup()
+	}
 	return err
+}
+
+// themePalette applies configured colors over the default palette.
+func themePalette(t config.Theme) ui.Palette {
+	p := ui.DefaultPalette()
+	for _, field := range []struct {
+		value  string
+		target *color.Color
+	}{
+		{t.Accent, &p.Accent}, {t.Border, &p.Border}, {t.CursorBg, &p.CursorBg},
+		{t.Staged, &p.Staged}, {t.Unstaged, &p.Unstaged}, {t.Add, &p.Add},
+		{t.Delete, &p.Delete}, {t.Edit, &p.Edit}, {t.Info, &p.Info},
+	} {
+		if field.value != "" {
+			*field.target = lipgloss.Color(field.value)
+		}
+	}
+	return p
 }
 
 // promptCloneHere asks for a repository URL and clones it into dir when the

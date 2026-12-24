@@ -7,9 +7,18 @@ import (
 
 // Lock is one file lock reported by `lore --json lock status`.
 type Lock struct {
-	Path     string
-	Owner    string
-	LockedAt int64 // epoch milliseconds
+	Path      string
+	Owner     string // user ID
+	OwnerName string // display name; empty until resolved, see UserNames
+	LockedAt  int64  // epoch milliseconds
+}
+
+// Holder is how to call the lock's owner in the UI.
+func (l Lock) Holder() string {
+	if l.OwnerName != "" {
+		return l.OwnerName
+	}
+	return l.Owner
 }
 
 // lockFileStatusData mirrors LoreLockFileStatusEventData

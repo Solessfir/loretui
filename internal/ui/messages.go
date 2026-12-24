@@ -26,9 +26,10 @@ type historyMsg struct {
 }
 
 type locksMsg struct {
-	requestID uint64
-	locks     []lore.Lock
-	err       error
+	requestID  uint64
+	locks      []lore.Lock
+	ownerNames map[string]string // newly looked up, empty for unknown users
+	err        error
 }
 
 type currentUserMsg struct {
@@ -54,6 +55,7 @@ type mainContentRequest struct {
 // diff/patch text (a log listing), see diffModel.SetContentRaw.
 type diffMsg struct {
 	request mainContentRequest
+	header  string // already styled, shown above text without diff coloring
 	text    string
 	err     error
 	raw     bool
@@ -77,6 +79,9 @@ type actionDoneMsg struct {
 	// its Command Log entry was already started via BeginLive and needs
 	// FinishLive, not a second AppendAction (see logResult in model.go).
 	liveStreamed bool
+	discard      bool         // a discard or its undo, which quitting waits for
+	undo         *discardUndo // set by discards that can be undone
+	note         string       // extra line for the Command Log
 }
 
 // pushLineMsg is one live progress line from pushStreamCmd (see
@@ -92,5 +97,9 @@ type pushChanMsg struct {
 }
 
 type editorDoneMsg struct {
+	err error
+}
+
+type openDoneMsg struct {
 	err error
 }

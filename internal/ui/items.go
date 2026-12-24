@@ -1,9 +1,11 @@
 package ui
 
 import (
+	"cmp"
 	"fmt"
 	"image/color"
 	"io"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -16,27 +18,58 @@ import (
 	"github.com/solessfir/loretui/internal/lore"
 )
 
-// A staged file's status letter and filename render green; an unstaged/
-// untracked file's status letter renders red, filename left uncolored -
-// the color alone conveys staged/unstaged, no text label.
-var (
-	fileStagedColor   = lipgloss.Color("2") // green
-	fileUnstagedColor = lipgloss.Color("1") // red
+const (
+	lockGlyph = "\uebe7" // cod-lock_small, whose base sits on the text baseline
+	// Kitty enlarges an icon to two cells when a plain space follows it. A
+	// no-break space keeps every lock small, whatever comes after it.
+	iconGap           = "\u00a0"
+	maxLockOwnerWidth = 12
+	minLockedName     = 8 // cells of a file name kept before its lock gives way
 )
 
-// lockBadge marks a file with an active lore file lock. Plain ASCII rather
-// than an emoji glyph - emoji column-width handling is inconsistent across
-// terminals, which misaligns the badge.
-const lockBadge = "[L]"
+// lockOwnerName is empty when the server has no accounts to name.
+func lockOwnerName(owner string) string {
+	if owner == lore.AnonymousOwner {
+		return ""
+	}
+	return singleLineDisplay(owner)
+}
 
-// lockBadgeStyle colors the badge by ownership: green for a lock you hold
-// yourself (safe, informational), yellow for someone else's (the case that
-// actually blocks you).
+// lockBadge marks a file with an active lore file lock, naming the owner when
+// it is someone else.
+func (i fileItem) lockBadge() string {
+	owner := ""
+	if !i.lockedByMe {
+		owner = ansi.Truncate(lockOwnerName(i.lockOwner), maxLockOwnerWidth, "…")
+	}
+	switch {
+	case showIcons && owner != "":
+		return lockGlyph + iconGap + owner
+	case showIcons:
+		return lockGlyph + iconGap
+	case owner != "":
+		return "locked by " + owner
+	}
+	return "locked"
+}
+
+// truncateBeforeLock shortens the name rather than losing the lock at the edge.
+func (i fileItem) truncateBeforeLock(label string, rowWidth int) string {
+	if !i.locked {
+		return label
+	}
+	icon := iconSegment(iconForFile(i.path), lipgloss.NewStyle())
+	used := 2*i.depth + 2 + ansi.StringWidth(icon) + 1 + ansi.StringWidth(i.lockBadge())
+	return ansi.Truncate(label, max(minLockedName, rowWidth-used), "…")
+}
+
+// lockBadgeStyle colors the badge by ownership: green for a lock you
+// hold yourself, yellow for someone else's (the case that actually blocks you).
 func lockBadgeStyle(lockedByMe bool) lipgloss.Style {
 	if lockedByMe {
-		return lipgloss.NewStyle().Foreground(lipgloss.Color("2")) // green
+		return fg(fileStagedColor)
 	}
-	return lipgloss.NewStyle().Foreground(lipgloss.Color("3")) // yellow
+	return fg(editColor)
 }
 
 // scrollMargin is how many rows of context past the cursor scrollWindowStart
@@ -53,9 +86,11 @@ func scrollWindowStart(cursor, total, height int) int {
 	if height <= 0 || total <= height {
 		return 0
 	}
+	// A short panel has no room for the full margin above the cursor.
+	margin := min(scrollMargin, (height-1)/2)
 	start := 0
-	if cursor+scrollMargin >= height {
-		start = cursor + scrollMargin - height + 1
+	if cursor+margin >= height {
+		start = cursor + margin - height + 1
 	}
 	if start > total-height {
 		start = total - height
@@ -134,6 +169,7 @@ type fileItem struct {
 	collapsed     bool // only meaningful when isDir
 	locked        bool // only meaningful for files; lore lock held by anyone
 	lockedByMe    bool // only meaningful when locked is true
+	lockOwner     string
 }
 
 func (i fileItem) FilterValue() string { return i.path }
@@ -187,7 +223,7 @@ func (d fileDelegate) Render(w io.Writer, m list.Model, index int, listItem list
 		return
 	}
 	indent := strings.Repeat("  ", fi.depth)
-	label := singleLineDisplay(fi.label)
+	label := fi.truncateBeforeLock(singleLineDisplay(fi.label), m.Width())
 	selected := index == m.Index()
 
 	if !selected {
@@ -210,7 +246,7 @@ func (d fileDelegate) Render(w io.Writer, m list.Model, index int, listItem list
 		nameStyle := fileNameStyle(fi.staged)
 		line := indent + statusStyle.Render(string(fi.change.Status)) + " " + iconSegment(iconForFile(fi.path), lipgloss.NewStyle()) + nameStyle.Render(label)
 		if fi.locked {
-			line += " " + lockBadgeStyle(fi.lockedByMe).Render(lockBadge)
+			line += " " + lockBadgeStyle(fi.lockedByMe).Render(fi.lockBadge())
 		}
 		fmt.Fprint(w, clip.Render(ansi.Truncate(line, m.Width(), "…")))
 		return
@@ -255,7 +291,7 @@ func (d fileDelegate) Render(w io.Writer, m list.Model, index int, listItem list
 		iconSegment(iconForFile(fi.path), segmentStyle) +
 		nameStyle.Render(label)
 	if fi.locked {
-		colored += selSpace.Render(" ") + segmentStyle.Inherit(lockBadgeStyle(fi.lockedByMe)).Render(lockBadge)
+		colored += selSpace.Render(" ") + segmentStyle.Inherit(lockBadgeStyle(fi.lockedByMe)).Render(fi.lockBadge())
 	}
 
 	fmt.Fprint(w, renderStyledRow(rowStyle, ansi.Truncate(colored, rowWidth, "…")))
@@ -287,6 +323,7 @@ func statusToItems(s lore.Status, collapsedDirs map[string]bool, locks map[strin
 			collapsed:     collapsedDirs[row.node.path],
 			locked:        locked,
 			lockedByMe:    lockedByMe,
+			lockOwner:     lock.Holder(),
 		})
 	}
 	return items
@@ -307,6 +344,18 @@ func (i branchItem) Description() string { return "" }
 func (i branchItem) FilterValue() string { return i.branch.Name }
 
 func branchesToItems(branches []lore.Branch) []list.Item {
+	// Lore lists branches in no particular order, which would shuffle them on
+	// every refresh. Like lazygit: the current branch, then the newest.
+	branches = slices.Clone(branches)
+	slices.SortStableFunc(branches, func(a, b lore.Branch) int {
+		if a.Current != b.Current {
+			if a.Current {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Or(cmp.Compare(b.Created, a.Created), cmp.Compare(a.Name, b.Name))
+	})
 	items := make([]list.Item, 0, len(branches))
 	for _, b := range branches {
 		items = append(items, branchItem{branch: b})
@@ -338,9 +387,9 @@ func branchRecency(b lore.Branch) string {
 		return fmt.Sprintf("%dd", d)
 	}
 	if h := int(age.Hours()); h > 0 {
-		return fmt.Sprintf("%dh", h)
+		return fmt.Sprintf("%2dh", h)
 	}
-	return " 1h"
+	return fmt.Sprintf("%2dm", int(age.Minutes()))
 }
 
 // shortHash truncates a revision hash to the compact form shown in the
@@ -371,15 +420,12 @@ func formatBranchLog(revisions []lore.Revision) string {
 	if len(revisions) == 0 {
 		return "No revisions."
 	}
-	green := lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
-	purple := lipgloss.NewStyle().Foreground(lipgloss.Color("5"))
+	green := fg(fileStagedColor)
 	lines := make([]string, 0, len(revisions))
 	for _, rv := range revisions {
-		author := rv.Author
-		if author == "" {
-			author = "unknown"
-		}
-		lines = append(lines, green.Render(shortHash(rv.Hash))+" "+purple.Render(author)+" "+rv.Message)
+		author := authorName(rv.Author)
+		subject, _, _ := strings.Cut(rv.Message, "\n")
+		lines = append(lines, green.Render(shortHash(rv.Hash))+" "+fg(authorColor(author)).Render(author)+" "+singleLineDisplay(subject))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -419,8 +465,9 @@ func historyToItems(revisions []lore.Revision, remoteRevisionNumber uint64, hasR
 // Selection highlight is a full-width background only on the focused panel,
 // matching the fileDelegate and lazygit's focused vs inactive selection.
 type compactTitleDelegate struct {
-	focused bool
-	width   int // content width for bounding the bg highlight
+	focused     bool
+	width       int // content width for bounding the bg highlight
+	authorWidth int // History's author column when it shows full names
 }
 
 func (d compactTitleDelegate) Height() int                         { return 1 }
@@ -450,8 +497,8 @@ func (d compactTitleDelegate) Render(w io.Writer, m list.Model, index int, listI
 	if bi, ok := listItem.(branchItem); ok {
 		name := singleLineDisplay(bi.branch.Name)
 
-		green := segmentStyle.Foreground(lipgloss.Color("2")).Bold(true)
-		cyan := segmentStyle.Foreground(lipgloss.Color("6"))
+		green := segmentStyle.Foreground(fileStagedColor).Bold(true)
+		cyan := segmentStyle.Foreground(infoColor)
 
 		var display string
 		if bi.branch.Current {
@@ -469,7 +516,7 @@ func (d compactTitleDelegate) Render(w io.Writer, m list.Model, index int, listI
 	// hash coloring (pkg/gui/presentation/commits.go's getHashColor: red
 	// StatusUnpushed vs green StatusPushed/StatusMerged - lore only has the
 	// two-state distinction, no separate "merged upstream" status) |
-	// purple author ○ | message.
+	// author ○ | message.
 	if ri, ok := listItem.(revisionItem); ok {
 		hash := ri.revision.Hash
 		if hash == "" {
@@ -477,11 +524,15 @@ func (d compactTitleDelegate) Render(w io.Writer, m list.Model, index int, listI
 		} else {
 			hash = shortHash(hash)
 		}
-		author := ri.revision.Author
-		if author == "" {
-			author = "unknown"
+		name := authorName(ri.revision.Author)
+		date, author := "", shortAuthor(name)
+		// Wide panes (half or full screen) have room for the date and full name.
+		if d.width >= wideHistoryWidth {
+			if ri.revision.Created > 0 {
+				date = time.UnixMilli(ri.revision.Created).Format("02 Jan 2006") + " "
+			}
+			author = padRight(ansi.Truncate(name, max(2, d.authorWidth), "…"), d.authorWidth)
 		}
-		author = ansi.Truncate(singleLineDisplay(author), 10, "")
 		msg, _, _ := strings.Cut(ri.revision.Message, "\n")
 		msg = singleLineDisplay(msg)
 
@@ -490,12 +541,12 @@ func (d compactTitleDelegate) Render(w io.Writer, m list.Model, index int, listI
 			hashColor = fileUnstagedColor // red
 		}
 		hashStyle := segmentStyle.Foreground(hashColor)
-		purple := segmentStyle.Foreground(lipgloss.Color("5"))
+		authorStyle := segmentStyle.Foreground(authorColor(name))
 
 		// Spaces and messages need the same attributes as colored segments.
 		display := hashStyle.Render(hash) +
-			segmentStyle.Render(" ") +
-			purple.Render(author+" ○") +
+			segmentStyle.Render(" "+date) +
+			authorStyle.Render(author+" ○") +
 			segmentStyle.Render(" ") +
 			segmentStyle.Render(msg)
 

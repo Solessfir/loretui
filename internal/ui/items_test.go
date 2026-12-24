@@ -9,6 +9,7 @@ import (
 
 	"charm.land/bubbles/v2/list"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/solessfir/loretui/internal/lore"
 )
@@ -251,7 +252,7 @@ func TestFileDelegate_RenderShowsLockBadgeForLockedFile(t *testing.T) {
 
 	var buf bytes.Buffer
 	fileDelegate{focused: false}.Render(&buf, l, 0, item)
-	if !bytes.Contains(buf.Bytes(), []byte(lockBadge)) {
+	if !strings.Contains(ansi.Strip(buf.String()), "a.txt locked") {
 		t.Fatalf("rendered output missing the lock badge: %q", buf.String())
 	}
 }
@@ -319,5 +320,61 @@ func TestHistoryToItems_NoRemoteInfoMeansNothingMarkedUnpushed(t *testing.T) {
 	items := historyToItems(revisions, 0, false)
 	if ri := items[0].(revisionItem); ri.unpushed {
 		t.Fatalf("without remote info nothing should be marked unpushed: %+v", ri)
+	}
+}
+
+func TestScrollWindowStart_AlwaysShowsCursor(t *testing.T) {
+	for height := 1; height <= 8; height++ {
+		for cursor := range 10 {
+			if start := scrollWindowStart(cursor, 10, height); cursor < start || cursor >= start+height {
+				t.Errorf("height %d starts at %d and hides row %d", height, start, cursor)
+			}
+		}
+	}
+}
+
+func TestLockBadge_NamesOnlyOtherOwners(t *testing.T) {
+	t.Cleanup(func() { SetNerdFontIcons(false) })
+	mine := fileItem{locked: true, lockedByMe: true, lockOwner: "anna"}
+	other := fileItem{locked: true, lockOwner: "ben"}
+	anonymous := fileItem{locked: true, lockOwner: lore.AnonymousOwner}
+	for _, tc := range []struct {
+		item        fileItem
+		text, icons string
+	}{
+		{mine, "locked", lockGlyph + iconGap},
+		{other, "locked by ben", lockGlyph + iconGap + "ben"},
+		{anonymous, "locked", lockGlyph + iconGap},
+	} {
+		for icons, want := range map[bool]string{false: tc.text, true: tc.icons} {
+			SetNerdFontIcons(icons)
+			if got := tc.item.lockBadge(); got != want {
+				t.Errorf("icons=%v owner %q: %q, want %q", icons, tc.item.lockOwner, got, want)
+			}
+		}
+	}
+}
+
+func TestLockBadge_StaysVisibleBesideLongName(t *testing.T) {
+	name := strings.Repeat("n", 60) + ".uasset"
+	item := fileItem{path: name, label: name, depth: 2, change: lore.FileChange{Status: 'M', Path: name}, locked: true, lockOwner: "ben"}
+	for _, width := range []int{30, 44} {
+		for cursor := range 2 {
+			delegate := fileDelegate{focused: true}
+			l := list.New([]list.Item{item, item}, delegate, width, 5)
+			l.Select(cursor)
+			var buf bytes.Buffer
+			delegate.Render(&buf, l, 0, item)
+			if got := strings.TrimRight(ansi.Strip(buf.String()), " "); !strings.HasSuffix(got, "… locked by ben") || ansi.StringWidth(got) > width {
+				t.Errorf("width %d: %q", width, got)
+			}
+		}
+	}
+}
+
+func TestBranchLogKeepsOneLinePerRevision(t *testing.T) {
+	got := formatBranchLog([]lore.Revision{{Hash: "a", Message: "Title\n\nBody"}, {Hash: "b", Message: "Other"}})
+	if strings.Count(got, "\n") != 1 || strings.Contains(got, "Body") {
+		t.Fatalf("log = %q", got)
 	}
 }

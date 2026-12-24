@@ -26,14 +26,14 @@ func TestCursorRowsPreserveAttributesAcrossColoredSegments(t *testing.T) {
 		file bool
 		fg   map[string]ansi.Color
 	}{
-		{"unstaged", fileItem{label: "file.txt", depth: 1, change: lore.FileChange{Status: 'M'}, locked: true}, true, map[string]ansi.Color{"M": ansi.BasicColor(1), "file.txt": nil, "[L]": ansi.BasicColor(3)}},
-		{"staged", fileItem{label: "file.txt", staged: true, change: lore.FileChange{Status: 'A'}, locked: true, lockedByMe: true}, true, map[string]ansi.Color{"A": ansi.BasicColor(2), "file.txt": ansi.BasicColor(2), "[L]": ansi.BasicColor(2)}},
+		{"unstaged", fileItem{label: "file.txt", depth: 1, change: lore.FileChange{Status: 'M'}, locked: true, lockOwner: "ben"}, true, map[string]ansi.Color{"M": ansi.BasicColor(1), "file.txt": nil, "lock": ansi.BasicColor(3)}},
+		{"staged", fileItem{label: "file.txt", staged: true, change: lore.FileChange{Status: 'A'}, locked: true, lockedByMe: true}, true, map[string]ansi.Color{"A": ansi.BasicColor(2), "file.txt": ansi.BasicColor(2), "lock": ansi.BasicColor(2)}},
 		{"directory", fileItem{label: "folder", isDir: true}, true, map[string]ansi.Color{"folder": nil}},
 		{"staged directory", fileItem{label: "folder", isDir: true, allStaged: true}, true, map[string]ansi.Color{"folder": ansi.BasicColor(2)}},
-		{"branch", branchItem{branch: lore.Branch{Name: "branch", Created: time.Now().UnixMilli()}}, false, map[string]ansi.Color{"1h": ansi.BasicColor(6), "branch": nil}},
+		{"branch", branchItem{branch: lore.Branch{Name: "branch", Created: time.Now().Add(-time.Hour).UnixMilli()}}, false, map[string]ansi.Color{"1h": ansi.BasicColor(6), "branch": nil}},
 		{"current branch", branchItem{branch: lore.Branch{Name: "branch", Current: true}}, false, map[string]ansi.Color{"*": ansi.BasicColor(2), "branch": nil}},
-		{"pushed revision", revisionItem{revision: lore.Revision{Hash: "12345678", Author: "author", Message: "message"}}, false, map[string]ansi.Color{"12345678": ansi.BasicColor(2), "author": ansi.BasicColor(5), "message": nil}},
-		{"unpushed revision", revisionItem{revision: lore.Revision{Hash: "12345678", Author: "author", Message: "message"}, unpushed: true}, false, map[string]ansi.Color{"12345678": ansi.BasicColor(1), "author": ansi.BasicColor(5), "message": nil}},
+		{"pushed revision", revisionItem{revision: lore.Revision{Hash: "12345678", Author: "author", Message: "message"}}, false, map[string]ansi.Color{"12345678": ansi.BasicColor(2), "au ○": authorColor("author"), "message": nil}},
+		{"unpushed revision", revisionItem{revision: lore.Revision{Hash: "12345678", Author: "author", Message: "message"}, unpushed: true}, false, map[string]ansi.Color{"12345678": ansi.BasicColor(1), "au ○": authorColor("author"), "message": nil}},
 		{"truncated file", fileItem{label: strings.Repeat("f", 80), change: lore.FileChange{Status: 'M'}}, true, map[string]ansi.Color{"M": ansi.BasicColor(1), "fff": nil}},
 		{"truncated branch", branchItem{branch: lore.Branch{Name: strings.Repeat("b", 80)}}, false, map[string]ansi.Color{"bbb": nil}},
 	}
@@ -76,6 +76,9 @@ func TestCursorRowsPreserveAttributesAcrossColoredSegments(t *testing.T) {
 							}
 						}
 						for text, fg := range tc.fg {
+							if text == "lock" {
+								text = tc.item.(fileItem).lockBadge()
+							}
 							byteIndex := strings.Index(plain, text)
 							if byteIndex < 0 {
 								t.Fatalf("row is missing %q: %q", text, output.String())

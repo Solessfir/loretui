@@ -61,57 +61,63 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	switch msg.String() {
 	case "q", "ctrl+c":
-		return m, tea.Quit
+		return m, (&m).quit()
+
+	case "z":
+		return m, (&m).undoLastDiscard()
+
+	case "o":
+		if m.focus == focusFiles {
+			if item, ok := m.files.SelectedItem().(fileItem); ok && !item.isDir {
+				return m, openFileCmd(filepath.Join(m.repoRoot, item.change.Path))
+			}
+		}
+		return m, nil
 
 	case "v":
 		// Drop mouse capture so the terminal's own click-drag selection works.
 		m.selectMode = true
 		return m, nil
 
-	case "?":
+	case "?", "x":
 		(&m).openHelp()
 		return m, nil
 
 	case "tab", "l":
-		m.focus = (m.focus + 1) % focusPanelCount
-		m.syncFocusDelegates()
-		(&m).recomputePanelHeights()
+		(&m).setFocus((m.focus + 1) % focusPanelCount)
 		return m, (&m).ensureMainContent()
 
 	case "shift+tab", "h":
-		m.focus = (m.focus + focusPanelCount - 1) % focusPanelCount
-		m.syncFocusDelegates()
-		(&m).recomputePanelHeights()
+		(&m).setFocus((m.focus + focusPanelCount - 1) % focusPanelCount)
 		return m, (&m).ensureMainContent()
 
-	// Panel jump keys: 1=Status, 2=Files, 3=Branches, 4=History, 5=Diff, 6=Command Log.
-	case "1":
-		m.focus = focusStatus
-		m.syncFocusDelegates()
-		return m, nil
-	case "2":
-		m.focus = focusFiles
-		m.syncFocusDelegates()
+	// Panel jump keys. The main panel is 0 like in lazygit; 5 is its former key.
+	case "1", "2", "3", "4", "0", "5", "6":
+		(&m).setFocus(map[string]focusPanel{
+			"1": focusStatus, "2": focusFiles, "3": focusBranches, "4": focusHistory,
+			"0": focusDiff, "5": focusDiff, "6": focusCommandLog,
+		}[msg.String()])
 		return m, (&m).ensureMainContent()
-	case "3":
-		m.focus = focusBranches
-		m.syncFocusDelegates()
-		return m, (&m).ensureMainContent()
-	case "4":
-		m.focus = focusHistory
-		m.syncFocusDelegates()
-		(&m).recomputePanelHeights()
-		return m, (&m).ensureMainContent()
-	case "5":
-		m.focus = focusDiff
-		m.syncFocusDelegates()
-		(&m).recomputePanelHeights()
+
+	case "+", "_":
+		step := 1
+		if msg.String() == "_" {
+			step = screenModeCount - 1
+		}
+		m.screenMode = (m.screenMode + step) % screenModeCount
+		m.syncPanelSizes()
 		return m, nil
-	case "6":
-		m.focus = focusCommandLog
-		m.syncFocusDelegates()
-		(&m).recomputePanelHeights()
+
+	case "@":
+		m.hideLog = !m.hideLog
+		if m.hideLog && m.focus == focusCommandLog {
+			(&m).setFocus(focusDiff)
+		}
+		m.syncPanelSizes()
 		return m, nil
+
+	case "R":
+		return m, (&m).refreshCmd()
 
 	// Cycle the focused panel's sub-tabs - only Branches has more than one
 	// (Local/Remotes), so this no-ops elsewhere.
@@ -427,7 +433,7 @@ func (m Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if len(paths) == 0 {
 				return m, nil
 			}
-			return m, m.activityCmd("Discarding", discardAllCmd(m.runner, m.repoRoot, paths))
+			return m, (&m).startDiscard("Discarding", paths, discardAllCmd(m.runner, m.repoRoot, paths))
 		case "u":
 			if !isDir || !mixed {
 				return m, nil // disabled - see renderPromptModal's tooltip
@@ -453,7 +459,7 @@ func (m Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if len(unstagedPaths) == 0 {
 				return m, nil
 			}
-			return m, m.activityCmd("Discarding unstaged changes", discardUnstagedInDirCmd(m.runner, m.repoRoot, unstagedPaths))
+			return m, (&m).startDiscard("Discarding unstaged changes", unstagedPaths, discardUnstagedInDirCmd(m.runner, m.repoRoot, unstagedPaths))
 		case "esc", "n":
 			m.prompt = promptNone
 			m.pendingDiscardPath = ""
@@ -500,7 +506,7 @@ func (m Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		paths := m.pendingDiscardPaths
 		m.pendingDiscardPaths = nil
 		if confirmed && len(paths) > 0 {
-			return m, m.activityCmd("Discarding all changes", discardAllCmd(m.runner, m.repoRoot, paths))
+			return m, (&m).startDiscard("Discarding all changes", paths, discardAllCmd(m.runner, m.repoRoot, paths))
 		}
 		return m, nil
 	}
@@ -550,32 +556,43 @@ func (m Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	if m.prompt == promptCommit {
+		switch msg.String() {
+		case "tab", "shift+tab":
+			return m, (&m).toggleCommitField()
+		case "ctrl+s":
+			return (&m).submitCommit()
+		}
+		if m.bodyFocused && msg.String() != "esc" {
+			return m, m.updatePromptInput(msg)
+		}
+	}
+
 	switch msg.String() {
 	case "esc":
 		m.prompt = promptNone
 		m.input.Blur()
+		m.body.Blur()
 		return m, nil
 
 	case "enter":
+		if m.prompt == promptCommit {
+			return (&m).submitCommit()
+		}
 		value := strings.TrimSpace(m.input.Value())
 		kind := m.prompt
-		if value == "" && (kind == promptCommit || kind == promptNewBranch) {
+		if value == "" {
 			// Keep the prompt open instead of silently closing it - an empty
-			// commit message/branch name isn't a valid submission.
+			// branch name isn't a valid submission.
 			return m, nil
 		}
 		m.prompt = promptNone
 		m.input.Blur()
-		switch kind {
-		case promptCommit:
-			return m, m.activityCmd("Committing", commitCmd(m.runner, value))
-		case promptNewBranch:
+		if kind == promptNewBranch {
 			return m, m.activityCmd("Creating branch", createBranchCmd(m.runner, value))
 		}
 		return m, nil
 	}
 
-	var cmd tea.Cmd
-	m.input, cmd = m.input.Update(msg)
-	return m, cmd
+	return m, m.updatePromptInput(msg)
 }

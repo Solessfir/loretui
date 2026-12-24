@@ -69,3 +69,31 @@ func TestLoad_LegacyFilenameAndYAMLPrecedence(t *testing.T) {
 		}
 	}
 }
+
+func TestLoad_ThemeFileOverridesConfigTheme(t *testing.T) {
+	dir := t.TempDir()
+	for name, content := range map[string]string{
+		"config.yaml": "nerdFontIcons: true\ntheme:\n  accent: \"#111111\"\n  border: \"8\"\n",
+		"theme.yaml":  "theme:\n  accent: \"#abcdef\"\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg, err := config.Load(dir)
+	if err != nil || !cfg.NerdFontIcons || cfg.Theme.Accent != "#abcdef" || cfg.Theme.Border != "8" {
+		t.Fatalf("cfg = %+v, err = %v", cfg, err)
+	}
+}
+
+func TestLoad_RejectsUnknownColors(t *testing.T) {
+	for _, value := range []string{"blue", "#12345", "256"} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "theme.yaml"), []byte("theme:\n  edit: \""+value+"\"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := config.Load(dir); err == nil {
+			t.Errorf("accepted %q as a color", value)
+		}
+	}
+}

@@ -51,7 +51,7 @@ func (m Model) renderPromptModal() string {
 		if m.status.Branch != "" {
 			title += " (branch is off of '" + singleLineDisplay(m.status.Branch) + "')"
 		}
-		return m.renderInputModal(title, false)
+		return m.renderInputModal(title)
 	case promptDiscardMenu:
 		return m.renderDiscardMenuModal()
 	case promptConfirmDiscardAll:
@@ -63,32 +63,20 @@ func (m Model) renderPromptModal() string {
 	case promptConfirmRevert:
 		return m.renderModal("Drop revision", m.pendingResetLabel+"?")
 	case promptConfirmForceUnlock:
-		owner := m.locks[m.pendingForceUnlockPath].Owner
+		owner := m.locks[m.pendingForceUnlockPath].Holder()
 		return m.renderModal("Force unlock", "Force-unlock "+owner+"'s lock on "+m.pendingForceUnlockPath+"?")
 	default:
 		return ""
 	}
 }
 
-// renderCommitModal renders the commit-message prompt as a titled border
-// box (title + live char count baked into the top border, like every other
-// panel - see titles.go) instead of a bold inline title line, matching
-// lazygit's own "Commit summary" box.
-func (m Model) renderCommitModal() string {
-	return m.renderInputModal("Commit summary", true)
-}
-
-func (m Model) renderInputModal(title string, count bool) string {
+func (m Model) renderInputModal(title string) string {
 	width := m.popupWidth(80)
 	// Textinput renders a cursor cell in addition to its configured width.
 	m.input.SetWidth(max(1, width-lipgloss.Width(m.input.Prompt)-1))
 	m.input.SetCursor(m.input.Position())
 	box := focusedPanelStyle.Width(width + borderWidth).Height(1 + borderHeight).Render(m.input.View())
-	box = injectTitle(box, "", title, 0, true)
-	if count {
-		box = withTopRightCount(box, fmt.Sprintf("%d", len([]rune(m.input.Value()))), true)
-	}
-	return box
+	return injectTitle(box, "", title, 0, true)
 }
 
 // renderDiscardMenuModal renders the "d" discard menu (x = discard all,
@@ -109,7 +97,7 @@ func (m Model) renderDiscardMenuModal() string {
 		}
 		textStyle := style.UnsetWidth()
 		separator := textStyle.Render(" ")
-		keyStyle := textStyle.Foreground(lipgloss.Color("6"))
+		keyStyle := textStyle.Foreground(infoColor)
 		if i == 1 && disabled {
 			textStyle = textStyle.Strikethrough(true)
 		}
@@ -134,7 +122,7 @@ func (m Model) renderDiscardMenuModal() string {
 	}
 	var reason []string
 	if m.discardCursor == 1 && disabled {
-		text := lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Render("Disabled: ") +
+		text := fg(fileUnstagedColor).Render("Disabled: ") +
 			"The selected items don't have both staged and unstaged changes."
 		reason = strings.Split(ansi.Wrap(text, width, ""), "\n")
 		if len(reason) > bodyHeight-1 {
@@ -184,6 +172,7 @@ func (m Model) localHelpRows() []helpRow {
 			{key: "enter", binding: "enter", desc: "Expand/collapse folder, or show the selected file's diff"},
 			{key: "c", binding: "c", desc: "Commit staged changes"},
 			{key: "e", binding: "e", desc: "Edit file in $VISUAL/$EDITOR"},
+			{key: "o", binding: "o", desc: "Open file with its default application"},
 			{key: "d", binding: "d", desc: "Discard changes to selected file/folder"},
 			{key: "D", binding: "D", desc: "Discard ALL changes"},
 			{key: "L", binding: "L", desc: "Toggle file lock"},
@@ -212,7 +201,12 @@ func globalHelpRows() []helpRow {
 	return []helpRow{
 		{key: "p", binding: "p", desc: "Pull (sync to latest remote)"},
 		{key: "P", binding: "P", desc: "Push current branch"},
+		{key: "z", binding: "z", desc: "Undo the last discard"},
+		{key: "R", binding: "R", desc: "Refresh"},
 		{key: "/", binding: "/", desc: "Filter list"},
+		{key: "+", binding: "+", desc: "Next screen mode (normal/half/fullscreen)"},
+		{key: "_", binding: "_", desc: "Previous screen mode"},
+		{key: "@", binding: "@", desc: "Show / hide the command log"},
 		{key: "v", binding: "v", desc: "Select mode (release mouse to copy text)"},
 		{key: "q", binding: "q", desc: "Quit"},
 		{key: "?, esc", binding: "esc", desc: "Close this help"},
@@ -227,9 +221,8 @@ func navigationHelpRows() []helpRow {
 		{key: "↑ / k", binding: "up", desc: "Previous item"},
 		{key: "↓ / j", binding: "down", desc: "Next item"},
 	}
-	for i, name := range []string{"Status", "Files", "Branches", "History", "Diff", "Command log"} {
-		key := fmt.Sprintf("%d", i+1)
-		rows = append(rows, helpRow{key: key, binding: key, desc: "Go to " + name + " panel"})
+	for _, panel := range [][2]string{{"0", "main"}, {"1", "Status"}, {"2", "Files"}, {"3", "Branches"}, {"4", "History"}, {"6", "Command log"}} {
+		rows = append(rows, helpRow{key: panel[0], binding: panel[0], desc: "Go to " + panel[1] + " panel"})
 	}
 	return rows
 }
@@ -303,8 +296,8 @@ func selectableRank(rows []helpRow, cursor int) (rank, total int) {
 // scrollable list (see openHelp/helpCursor) inside a titled border box,
 // matching lazygit's own keybindings popup.
 func (m Model) renderHelpModal() string {
-	keyStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
-	hdrStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("2")).Bold(true)
+	keyStyle := fg(infoColor)
+	hdrStyle := fg(fileStagedColor).Bold(true)
 
 	// Right-align keys against a shared column so ragged key lengths (e.g.
 	// "y" vs "shift+tab / h") all end at the same point, with the section

@@ -459,3 +459,40 @@ func TestCommitCmd_ReturnsErrorOnFailure(t *testing.T) {
 		t.Fatal("expected an error to be carried on actionDoneMsg")
 	}
 }
+
+func TestLoadLocksCmd_ResolvesEachOwnerOnce(t *testing.T) {
+	const complete = `{"tagName":"complete","data":{"status":0,"error":{"errorCode":0,"message":"","traceLocations":[]}}}`
+	fake := &lore.FakeRunner{Results: map[string]lore.Result{
+		"--json lock status -- a b c": {Stdout: `{"tagName":"lockFileStatus","data":{"path":"a","owner":"id-ben","lockedAt":1}}
+{"tagName":"lockFileStatus","data":{"path":"b","owner":"id-ben","lockedAt":1}}
+{"tagName":"lockFileStatus","data":{"path":"c","owner":"id-gone","lockedAt":1}}
+` + complete},
+		"--json auth info -- id-ben id-gone": {Stdout: `{"tagName":"authUserInfo","data":{"id":"id-ben","name":"ben"}}` + "\n" + complete},
+	}}
+	m := NewModel(fake, "repo", "/repo")
+	for range 2 {
+		msg := loadLocksCmd(fake, []string{"a", "b", "c"}, m.lockRequestID, m.ownerNames)().(locksMsg)
+		updated, _ := m.Update(msg)
+		m = updated.(Model)
+		if m.locks["a"].Holder() != "ben" || m.locks["b"].Holder() != "ben" || m.locks["c"].Holder() != "id-gone" {
+			t.Fatalf("locks = %+v", m.locks)
+		}
+	}
+	lookups := 0
+	for _, call := range fake.Calls {
+		if len(call) > 2 && call[1] == "auth" {
+			lookups++
+		}
+	}
+	if lookups != 1 {
+		t.Fatalf("looked owners up %d times", lookups)
+	}
+}
+
+func TestRunRecorder_KeepsMultiLineMessageOnOneLine(t *testing.T) {
+	rr := &runRecorder{inner: &lore.FakeRunner{}}
+	rr.Run("--json", "commit", "--", "Title\n\nBody\nmore")
+	if rr.commands[0] != "lore commit -- Title Body more" {
+		t.Fatalf("logged %q", rr.commands[0])
+	}
+}

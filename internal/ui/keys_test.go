@@ -149,8 +149,8 @@ func TestModel_SixKeyFocusesCommandLogAndExpandsItOverDiff(t *testing.T) {
 	}
 
 	out := m2.View().Content
-	if strings.Contains(out, "╭─[5]─") {
-		t.Fatalf("Diff panel border ([5]) should not appear while Command Log is expanded, got:\n%s", out)
+	if strings.Contains(out, "╭─[0]─") {
+		t.Fatalf("Diff panel border ([0]) should not appear while Command Log is expanded, got:\n%s", out)
 	}
 	if !strings.Contains(out, "Command Log") {
 		t.Fatal("expected the Command Log title to still be present")

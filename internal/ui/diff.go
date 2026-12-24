@@ -5,14 +5,6 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/viewport"
-	"charm.land/lipgloss/v2"
-)
-
-var (
-	diffAddStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
-	diffDelStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
-	diffHunkStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
-	diffHeaderStyle = lipgloss.NewStyle().Bold(true)
 )
 
 type diffModel struct {
@@ -29,10 +21,13 @@ func newDiffModel(width, height int) diffModel {
 	return diffModel{vp: vp}
 }
 
-func (m *diffModel) SetContent(text string) {
+func (m *diffModel) SetContent(text string) { m.SetPatch("", text) }
+
+// SetPatch shows a patch under an already styled header.
+func (m *diffModel) SetPatch(header, text string) {
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	text = strings.ReplaceAll(text, "\r", "")
-	colored := colorizeDiff(text)
+	colored := header + colorizeDiff(text)
 	m.totalLines = len(strings.Split(colored, "\n"))
 	m.vp.SetContent(colored)
 	m.vp.SetXOffset(0)
@@ -52,7 +47,7 @@ func colorizeDiff(text string) string {
 	lines := strings.Split(text, "\n")
 	for i, line := range lines {
 		switch {
-		case strings.HasPrefix(line, "+++") || strings.HasPrefix(line, "---") || strings.HasPrefix(line, "diff ") || strings.HasPrefix(line, "index "):
+		case strings.HasPrefix(line, "+++") || strings.HasPrefix(line, "---") || strings.HasPrefix(line, "diff ") || strings.HasPrefix(line, "index ") || strings.HasPrefix(line, "Binary file "):
 			lines[i] = diffHeaderStyle.Render(line)
 		case strings.HasPrefix(line, "+"):
 			lines[i] = diffAddStyle.Render(line)

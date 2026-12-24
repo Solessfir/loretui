@@ -74,12 +74,42 @@ Relative binary paths resolve from the directory where `loretui` is launched.
 On Linux, `$XDG_CONFIG_HOME/loretui` overrides the default config directory.
 Existing `config.yml` files remain supported when `config.yaml` is absent.
 
-To show file and folder icons in the Files panel, enable `nerdFontIcons`. This needs a
-[Nerd Fonts](https://www.nerdfonts.com/) v3 font in the terminal:
+To show file, folder, and lock icons in the Files panel, enable `nerdFontIcons`. This needs a [Nerd Fonts](https://www.nerdfonts.com/) v3 font in the terminal:
 
 ```yaml
 nerdFontIcons: true
 ```
+
+### Theme
+
+Colors come from the terminal palette by default. Override any of them with `"#rrggbb"`, `"#rgb"`, or an ANSI index `"0"`-`"255"`:
+
+```yaml
+theme:
+  accent: "#96ccff"    # focused border, keys
+  border: "#404851"    # unfocused borders
+  cursorBg: "#2d4c67"  # selected row
+  staged: "2"          # staged files, your locks, pushed revisions
+  unstaged: "1"        # unstaged files, unpushed revisions
+  add: "2"             # added diff lines
+  delete: "1"          # deleted diff lines
+  edit: "3"            # other people's locks
+  info: "6"            # diff hunks, branch ages
+```
+
+A `theme.yaml` in the same directory with the same `theme:` section takes precedence, so a tool such as [matugen](https://github.com/InioX/matugen) can generate it without touching `config.yaml`:
+
+```yaml
+theme:
+  accent: "{{colors.primary.default.hex}}"
+  border: "{{colors.outline_variant.default.hex}}"
+  cursorBg: "{{colors.secondary_container.default.hex}}"
+  unstaged: "{{colors.error.default.hex}}"
+```
+
+The theme is read at startup.
+
+### Lore and editor
 
 Lore handles repository and server configuration. For servers requiring
 authentication, sign in with the Lore CLI before launching; `loretui` uses
@@ -89,23 +119,42 @@ File editing uses `$VISUAL`, then `$EDITOR`. With neither set, Windows uses
 Notepad; Linux and macOS use the first installed editor from `vi`, `vim`,
 `nvim`, and `nano`. Editor commands may include quoted arguments.
 
+## Layout
+
+The left column holds Status, Files, Branches, and History. Each panel takes the rows its content needs. The main view on the right shows what is selected:
+
+- **Status:** server, repository, and working copy details
+- **A file:** its diff, or size and lock details for a binary file
+- **A folder:** the combined diff of its first 50 changed files
+- **A branch:** its log
+- **A revision:** its author, date, message, and patch
+
+`+` and `_` switch between the normal, half-screen, and fullscreen layout. `@` hides the command log.
+
+Status shows `✓` when the branch matches the server, or how many revisions it is ahead and behind. In History, a green hash is pushed and a red one is not. Rows show author initials, and dates and full names once the panel is wide enough.
+
 ## Keybindings
 
-Press `?` for context-sensitive help. Type to search descriptions, or start with `@` to search keys. Arrow keys select a binding and `Enter` executes it. `Esc` clears the search first, then closes help.
+Press `?` or `x` for context-sensitive help. Type to search descriptions, or start with `@` to search keys. Arrow keys select a binding and `Enter` executes it. `Esc` clears the search first, then closes help.
 
 ### Global
 
 | Key | Action |
 |---|---|
 | `Tab` / `Shift+Tab` or `l` / `h` | Cycle focused pane |
-| `1`-`6` | Jump to Status, Files, Branches, History, Diff, or Command Log |
+| `1`-`4` | Jump to Status, Files, Branches, or History |
+| `0` / `6` | Jump to the main view / Command Log |
+| `+` / `_` | Next / previous screen mode |
+| `@` | Show / hide the command log |
 | `[` / `]` | Cycle Branches sub-tab (Local / Remotes) |
 | `p` / `P` | Pull / push the current branch |
+| `z` | Undo the last discard |
+| `R` | Refresh |
 | `/` | Filter the focused list |
 | `v` | Select mode (release mouse capture to copy text; any key restores capture) |
 | Mouse click | Focus a pane / select a row |
 | Mouse wheel | Scroll the list or diff under the cursor |
-| `?` | Keybindings help |
+| `?` / `x` | Keybindings help |
 | `q` / `Ctrl+C` | Quit |
 
 Press `Enter` to apply a list filter and `Esc` to clear it. In confirmation dialogs, `Enter` or `y` confirms; `Esc` or `n` cancels.
@@ -120,13 +169,20 @@ Press `Enter` to apply a list filter and `Esc` to clear it. In confirmation dial
 | `Enter` | Expand/collapse a folder, or view the selected file's diff |
 | `c` | Commit staged changes; if none are staged, confirm staging all changes first |
 | `e` | Edit the file in `$VISUAL`/`$EDITOR` |
+| `o` | Open the file with its default application |
 | `d` | Discard menu (`x` discard all, `u` discard unstaged - folders with a mix of staged/unstaged files only) |
 | `D` | Confirm discarding changes in the files listed when the prompt opens |
 | `L` | Lock / unlock a file; another owner's lock requires force-unlock confirmation |
 
+A lock is green when it is yours, and yellow with the owner's name when it is someone else's. On a server without authentication every lock counts as yours, because Lore does not record who holds it.
+
 Use arrow keys or `j` / `k` in the discard menu, `Enter` / `Space` to execute, and `Esc` to cancel. The `x` and `u` shortcuts execute their options directly.
 
 Folder discard affects the files listed when confirmation opens. Discarding unstaged changes preserves files staged afterward.
+
+The commit window has a summary and an optional description. `Tab` switches between them. `Enter` in the summary or `Ctrl+S` commits.
+
+Discarded files are copied to the user cache directory first, so `z` can restore them until you quit. Undo refuses to overwrite files that changed after the discard. If it cannot finish, it shows where the copies are and keeps them. Discards larger than 4 GiB are not kept.
 
 ### Branches pane
 

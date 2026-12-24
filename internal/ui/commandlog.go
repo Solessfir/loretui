@@ -1,14 +1,6 @@
 package ui
 
-import (
-	"strings"
-
-	"charm.land/lipgloss/v2"
-)
-
-// commandLogActionStyle colors the log's action title gold; the plain
-// command lines under it use the terminal's default text color.
-var commandLogActionStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
+import "strings"
 
 // commandLogEntry is one user-initiated action: a human title plus the
 // actual lore command line(s) it ran, shown without the leading "--json"
@@ -37,6 +29,14 @@ func newCommandLogModel(max int) commandLogModel {
 func (m *commandLogModel) AppendAction(action string, commands []string, err error) {
 	m.entries = append(m.entries, commandLogEntry{action: action, commands: commands, err: err})
 	m.trim()
+}
+
+// AddNote adds a line under the newest entry.
+func (m *commandLogModel) AddNote(note string) {
+	if len(m.entries) > 0 {
+		last := &m.entries[len(m.entries)-1]
+		last.liveLines = append(last.liveLines, note)
+	}
 }
 
 // BeginLive opens a new entry that AppendLiveLine appends progress lines to

@@ -198,10 +198,12 @@ func TestModel_MainPanelTitle_PersistsSourceWhenDiffPanelItselfFocused(t *testin
 	}
 }
 
-func TestModel_EnsureMainContent_SelectingDirectoryClearsDiff(t *testing.T) {
-	// Selecting a directory clears the main panel instead of leaving the
-	// last-selected file's diff stuck on screen.
-	m := NewModel(&lore.FakeRunner{}, "test-repo", "/repo")
+func TestModel_EnsureMainContent_SelectingDirectoryLoadsItsDiffOnce(t *testing.T) {
+	fake := &lore.FakeRunner{Results: map[string]lore.Result{
+		"--json diff -- src/a.go": {Stdout: `{"tagName":"fileDiff","data":{"path":"src/a.go","patch":"+new\n","action":"keep"}}
+{"tagName":"complete","data":{"status":0,"error":{"errorCode":0,"message":"","traceLocations":[]}}}`},
+	}}
+	m := NewModel(fake, "test-repo", "/repo")
 	updated, _ := m.Update(statusMsg{status: lore.Status{Unstaged: []lore.FileChange{{Status: 'M', Path: "src/a.go"}}}})
 	m2 := updated.(Model)
 	m2.focus = focusFiles
@@ -217,14 +219,14 @@ func TestModel_EnsureMainContent_SelectingDirectoryClearsDiff(t *testing.T) {
 	}
 
 	cmd := (&m2).ensureMainContent()
-	if cmd != nil {
-		t.Fatalf("expected no load Cmd for a directory selection, got %v", cmd)
+	if cmd == nil {
+		t.Fatal("selecting a directory did not load its diff")
 	}
-	if m2.currentDiffPath != "" {
-		t.Fatalf("currentDiffPath = %q, want cleared", m2.currentDiffPath)
+	if got, ok := commandResult(cmd).(diffMsg); !ok || got.err != nil || got.text != "+new\n" {
+		t.Fatalf("directory diff = %#v", got)
 	}
-	if strings.Contains(m2.diff.vp.View(), "stale diff text") {
-		t.Fatal("expected the diff panel content to be cleared, but stale text is still showing")
+	if cmd := (&m2).ensureMainContent(); cmd != nil {
+		t.Fatal("the same directory loaded twice")
 	}
 }
 
@@ -276,8 +278,12 @@ func TestModel_EnsureMainContent_LoadsRevisionPatchWithParent(t *testing.T) {
 	}
 }
 
-func TestModel_EnsureMainContent_RootRevisionSkipsDiffCall(t *testing.T) {
-	fake := &lore.FakeRunner{}
+func TestModel_EnsureMainContent_RootRevisionListsItsFiles(t *testing.T) {
+	fake := &lore.FakeRunner{Results: map[string]lore.Result{
+		"--json revision info root123 --delta": {Stdout: `{"tagName":"revisionInfoDelta","data":{"path":"src","size":5,"action":"add","flagModify":false,"flagFile":false}}
+{"tagName":"revisionInfoDelta","data":{"path":"src/a.go","size":5,"action":"add","flagModify":false,"flagFile":true}}
+{"tagName":"complete","data":{"status":0,"error":{"errorCode":0,"message":"","traceLocations":[]}}}`},
+	}}
 	m := NewModel(fake, "test-repo", "/repo")
 	updated, _ := m.Update(historyMsg{revisions: []lore.Revision{
 		{Number: 1, Hash: "root123", Parent: "0000000000000000000000000000000000000000000000000000000000000000", Message: "initial"},
@@ -287,15 +293,12 @@ func TestModel_EnsureMainContent_RootRevisionSkipsDiffCall(t *testing.T) {
 
 	cmd := (&m2).ensureMainContent()
 	if cmd == nil {
-		t.Fatal("expected a non-nil Cmd (the 'no parent' message), even though no runner call is made")
+		t.Fatal("expected a load for the root revision")
 	}
 	msg := commandResult(cmd)
 	dm, ok := msg.(diffMsg)
-	if !ok || !dm.raw || !strings.Contains(dm.text, "Initial revision") {
-		t.Fatalf("msg = %#v, want a raw diffMsg explaining there's no parent to diff against", msg)
-	}
-	if len(fake.Calls) != 0 {
-		t.Fatalf("Calls = %+v, want no runner calls for the root revision", fake.Calls)
+	if !ok || !dm.raw || !strings.Contains(ansi.Strip(dm.text), "A src/a.go  5 B") || strings.Contains(dm.text, "src  ") {
+		t.Fatalf("msg = %#v, want the root revision's files without folders", msg)
 	}
 }
 
@@ -503,7 +506,7 @@ func TestModel_MainContentKeepsRequestAcrossPassivePanels(t *testing.T) {
 		t.Fatal("initial branch selection did not load content")
 	}
 	requestID := m.mainContentRequestID
-	for _, key := range []string{"1", "5", "6", "3"} {
+	for _, key := range []string{"0", "5", "6", "3"} {
 		updated, cmd = m.Update(keyText(key))
 		m = updated.(Model)
 		if cmd != nil || m.mainContentSource != focusBranches || m.mainContentRequestID != requestID {
@@ -1450,7 +1453,7 @@ func TestModel_LeftStackAndRightColumnPanelOrder(t *testing.T) {
 	m2 := updated.(Model)
 	v := ansi.Strip(m2.View().Content)
 
-	for _, want := range []string{"[1]─Status", "[2]─Files", "[3]─", "[4]─History", "[5]─Diff", "Command Log"} {
+	for _, want := range []string{"[1]─Status", "[2]─Files", "[3]─", "[4]─History", "[0]─Diff", "Command Log"} {
 		if !strings.Contains(v, want) {
 			t.Fatalf("View must contain %q; got:\n%s", want, v)
 		}
@@ -1464,7 +1467,7 @@ func TestModel_LeftStackAndRightColumnPanelOrder(t *testing.T) {
 	}
 
 	// Right column: Command Log directly below Diff.
-	diffIdx := strings.Index(v, "[5]─Diff")
+	diffIdx := strings.Index(v, "[0]─Diff")
 	logIdx := strings.Index(v, "Command Log")
 	if diffIdx == -1 || logIdx == -1 || logIdx < diffIdx {
 		t.Fatalf("Command Log should appear after/below Diff in right column; diffIdx=%d logIdx=%d", diffIdx, logIdx)
