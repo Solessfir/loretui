@@ -3,6 +3,7 @@ package lore
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 // authUserInfoData mirrors LoreAuthUserInfoEventData
@@ -18,6 +19,10 @@ type repositoryConfigGetData struct {
 	Key   string `json:"key"`
 	Value string `json:"value"`
 }
+
+// errorCodeNotSupported is LORE_ERROR_CODE_NOT_SUPPORTED, which auth info
+// reports for a server without authentication.
+const errorCodeNotSupported = 9
 
 // CurrentUserID returns the identifier lock status reports as a lock's
 // Owner (lock.go's Lock.Owner - "Identifier of the user that holds the
@@ -46,7 +51,9 @@ func authInfoUserID(r Runner, identity string) (string, error) {
 	if err != nil {
 		if events, parseErr := parseEvents(res.Stdout); parseErr == nil {
 			complete, completeErr := findComplete(events)
-			if completeErr == nil && complete.Status == 9 && complete.Error.ErrorCode == 9 && complete.Error.Message == "Operation not supported: authentication requires a configured auth endpoint" {
+			// The exact wording differs between Lore releases.
+			if completeErr == nil && complete.Status == errorCodeNotSupported && complete.Error.ErrorCode == errorCodeNotSupported &&
+				strings.Contains(complete.Error.Message, "authentication") {
 				return "<unknown>", nil
 			}
 		}
