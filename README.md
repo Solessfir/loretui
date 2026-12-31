@@ -12,7 +12,7 @@ A terminal UI for [Lore](https://github.com/EpicGames/lore), Epic Games' open so
 
 ## Installation
 
-On Windows, once the package is available in WinGet:
+On Windows, install with WinGet:
 
 ```powershell
 winget install --exact --id Solessfir.loretui
